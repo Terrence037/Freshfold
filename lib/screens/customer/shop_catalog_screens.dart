@@ -1,0 +1,328 @@
+﻿import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../app_state.dart';
+import '../../models.dart';
+import '../../widgets.dart';
+import 'pickup_details_screen.dart';
+
+void openShopSearch(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const ShopSearchScreen()),
+  );
+}
+
+class ShopSearchScreen extends StatefulWidget {
+  const ShopSearchScreen({super.key});
+
+  @override
+  State<ShopSearchScreen> createState() => _ShopSearchScreenState();
+}
+
+class _ShopSearchScreenState extends State<ShopSearchScreen> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _open(Branch b) {
+    context.read<AppState>().startCart(b);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => CatalogScreen(branch: b)),
+    );
+  }
+
+  Widget _body(BuildContext context, AppState state) {
+    final scheme = Theme.of(context).colorScheme;
+    final query = _controller.text;
+    if (query.trim().isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Recent searches',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            children: [
+              ActionChip(
+                label: Text(state.shopName), onPressed: () => setState(() => _controller.text = state.shopName),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Type the name of the laundry shop to find it.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      );
+    }
+    final results = state.searchBranches(query);
+    if (results.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            "Can't find the shop? Check the spelling of the shop name and try again.",
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    return ListView(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            '${results.length} result${results.length == 1 ? '' : 's'}',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+        for (final b in results)
+          AppCard(
+            onTap: () => _open(b),
+            child: Row(
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.local_laundry_service,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        b.shopName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(b.name),
+                      Text(
+                        b.hours,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Find a laundry shop')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Type the shop name',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(_controller.clear),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Expanded(child: _body(context, state)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CatalogScreen extends StatefulWidget {
+  const CatalogScreen({super.key, required this.branch});
+  final Branch branch;
+
+  @override
+  State<CatalogScreen> createState() => _CatalogScreenState();
+}
+
+class _CatalogScreenState extends State<CatalogScreen> {
+  String _category = 'All';
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    final categories = <String>[
+      'All',
+      ...{for (final s in state.services) s.category},
+    ];
+    final shown = state.services
+        .where((s) => _category == 'All' || s.category == _category)
+        .toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.branch.shopName,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              widget.branch.name,
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final c in categories)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(c),
+                      selected: _category == c,
+                      onSelected: (_) => setState(() => _category = c),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final s in shown)
+            AppCard(
+              selected: state.qtyOf(s.id) > 0,
+              child: Row(
+                children: [
+                  ServiceImage(service: s, size: 52),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text('${money(s.price)} per ${unitText(s.unit)}'),
+                        Text(
+                          s.description,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (s.available)
+                    QtyStepper(
+                      qty: state.qtyOf(s.id),
+                      onMinus: () => state.changeQty(s, -1),
+                      onPlus: () => state.changeQty(s, 1),
+                    )
+                  else
+                    Text(
+                      'Unavailable',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(top: BorderSide(color: scheme.outline)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Subtotal',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      money(state.cartSubtotal),
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Delivery fee is added at checkout',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 160,
+                child: BigButton(
+                  label: 'Book pickup',
+                  onPressed: state.cartEmpty
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PickupDetailsScreen(),
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
