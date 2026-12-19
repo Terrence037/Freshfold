@@ -43,7 +43,7 @@ abstract class InventoryBackend {
   Future<void> deleteDetergent(String id);
 }
 
-/// Optional server interface for Google Sign-In via Firebase Authentication.
+/// Optional server interface for Google Sign-In.
 abstract class GoogleAuthBackend {
   Future<String?> signInWithGoogle();
 }
@@ -52,4 +52,19 @@ abstract class GoogleAuthBackend {
 abstract class ShopSettingsBackend {
   Stream<String?> watchShopName();
   Future<void> saveShopName(String name);
+}
+
+/// Optional server interface for branch employees & attendance tracking.
+abstract class StaffBackend {
+  Stream<List<AppUser>> watchEmployees();
+  Stream<List<AttendanceRecord>> watchAttendance(AppUser user);
+  Future<String?> registerEmployee({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String branchId,
+  });
+  Future<void> saveEmployee(AppUser employee);
+  Future<void> saveAttendance(AttendanceRecord record);
 }

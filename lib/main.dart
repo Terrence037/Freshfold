@@ -1,6 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app_state.dart';
@@ -9,6 +9,7 @@ import 'firebase_backend.dart';
 import 'firebase_options.dart';
 import 'screens/auth_screens.dart';
 import 'screens/customer_screens.dart';
+import 'screens/employee/employee_shell.dart';
 import 'screens/owner_screens.dart';
 import 'theme.dart';
 
@@ -68,6 +69,8 @@ class _RootState extends State<Root> {
     final state = context.watch<AppState>();
     if (!_ready || !state.ready) return const SplashScreen();
     if (!state.isLoggedIn) return const LoginScreen();
-    return state.isOwner ? const OwnerShell() : const CustomerShell();
+    if (state.isOwner) return const OwnerShell();
+    if (state.isEmployee) return const EmployeeShell();
+    return const CustomerShell();
   }
 }

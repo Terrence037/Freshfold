@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
@@ -10,6 +10,7 @@ import '../detergent_inventory_screen.dart';
 import 'owner_branch_selector.dart';
 import 'owner_orders_screen.dart';
 import 'owner_report_screen.dart';
+import 'owner_staff_screen.dart';
 
 class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({
@@ -39,6 +40,14 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               lowOnly ? InventoryFilter.lowStock : InventoryFilter.all,
           initialBranchId: _branchId,
         ),
+      ),
+    );
+  }
+
+  void _openStaff() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OwnerStaffScreen(initialBranchId: _branchId),
       ),
     );
   }
@@ -74,11 +83,18 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
     final detergents = state.detergentsForBranch(_branchId);
     final lowDetergents = state.lowStockDetergents(branchId: _branchId);
+    final staffCount = state.employeesForBranch(_branchId).where((e) => e.active).length;
+    final clockedInCount = state.clockedInTodayCount(branchId: _branchId);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Staff & attendance',
+            onPressed: _openStaff,
+            icon: const Icon(Icons.badge_outlined),
+          ),
           IconButton(
             tooltip: 'Detergent inventory',
             onPressed: () => _openInventory(),
@@ -167,20 +183,29 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                   }
                 },
               ),
+              ClickableKpiCard(
+                title: 'Detergent stock',
+                value: '${detergents.length} items',
+                subtitle: lowDetergents.isEmpty
+                    ? 'Stock healthy'
+                    : '${lowDetergents.length} low / out',
+                icon: Icons.cleaning_services_outlined,
+                accentColor:
+                    lowDetergents.isEmpty ? scheme.primary : colors.warning,
+                highlighted: lowDetergents.isNotEmpty,
+                onTap: () => _openInventory(lowOnly: lowDetergents.isNotEmpty),
+              ),
+              ClickableKpiCard(
+                title: 'Staff attendance',
+                value: '$clockedInCount / $staffCount',
+                subtitle: staffCount == 0
+                    ? 'Register branch staff'
+                    : 'On shift today',
+                icon: Icons.badge_outlined,
+                accentColor: colors.success,
+                onTap: _openStaff,
+              ),
             ],
-          ),
-          const SizedBox(height: 10),
-          ClickableKpiCard(
-            title: 'Detergent inventory',
-            value: '${detergents.length} supplies tracked',
-            subtitle: lowDetergents.isEmpty
-                ? 'All detergent stock levels healthy'
-                : '${lowDetergents.length} item${lowDetergents.length == 1 ? '' : 's'} low or out of stock · Tap to restock',
-            icon: Icons.cleaning_services_outlined,
-            accentColor:
-                lowDetergents.isEmpty ? scheme.primary : colors.warning,
-            highlighted: lowDetergents.isNotEmpty,
-            onTap: () => _openInventory(lowOnly: lowDetergents.isNotEmpty),
           ),
           const SectionTitle('Sales this week'),
           AppCard(

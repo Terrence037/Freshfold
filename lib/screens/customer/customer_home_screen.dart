@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
@@ -67,7 +67,7 @@ class CustomerHome extends StatelessWidget {
                       Icon(Icons.search, color: scheme.onSurfaceVariant),
                       const SizedBox(width: 10),
                       Text(
-                        'Search for a laundry shop',
+                        'Select a branch to book pickup',
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ],
@@ -79,7 +79,7 @@ class CustomerHome extends StatelessWidget {
             if (active.isEmpty)
               const AppCard(
                 child: Text(
-                  'No active order. Search for the shop to book your first pickup.',
+                  'No active order. Select a branch to book your first pickup.',
                 ),
               )
             else

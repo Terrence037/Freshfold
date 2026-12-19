@@ -34,7 +34,10 @@ mixin _AppStateAuth on _AppStateBase {
     if (user == null) {
       _endSession();
     } else {
-      final changed = _current?.id != user.id || _current?.role != user.role;
+      final changed =
+          _current?.id != user.id ||
+          _current?.role != user.role ||
+          _current?.branchId != user.branchId;
       _current = user;
       if (changed) _startSession(user);
     }
@@ -61,6 +64,23 @@ mixin _AppStateAuth on _AppStateBase {
           onError: onErr,
         ),
     ]);
+    if (b is StaffBackend && (user.role == Role.owner || user.role == Role.employee)) {
+      final staff = b as StaffBackend;
+      _dataSubs.add(
+        staff.watchAttendance(user).listen(
+          (v) => _replace(_attendance, v),
+          onError: onErr,
+        ),
+      );
+      if (user.role == Role.owner) {
+        _dataSubs.add(
+          staff.watchEmployees().listen(
+            (v) => _replace(_employees, v),
+            onError: onErr,
+          ),
+        );
+      }
+    }
     if (user.role == Role.owner) {
       b
           .seedIfEmpty(AppState.defaultBranches(), AppState.defaultServices())
@@ -103,6 +123,8 @@ mixin _AppStateAuth on _AppStateBase {
     _notifications.clear();
     _requests.clear();
     _detergents.clear();
+    _employees.clear();
+    _attendance.clear();
   }
 
   void _replace<T>(List<T> target, List<T> items) {
@@ -119,6 +141,7 @@ mixin _AppStateAuth on _AppStateBase {
     if (b != null) return b.signIn(e, password);
     for (final u in _users) {
       if (u.email.toLowerCase() == e.toLowerCase() && u.password == password) {
+        if (!u.active) return 'This staff account is currently deactivated.';
         _current = u;
         notifyListeners();
         return null;
@@ -132,7 +155,7 @@ mixin _AppStateAuth on _AppStateBase {
     if (b is GoogleAuthBackend) {
       return (b as GoogleAuthBackend).signInWithGoogle();
     }
-    return 'Connect Firebase Authentication (set useFirebase = true in lib/config.dart) to sign in with Google.';
+    return 'Connect Firebase Authentication (run on Android with useFirebase = true) to sign in with Google.';
   }
 
   Future<String?> register({
@@ -156,8 +179,8 @@ mixin _AppStateAuth on _AppStateBase {
 
     final b = _backend;
     if (b != null) {
-      if (role == Role.owner) {
-        return 'Owner accounts are set up by the developer. Register as a customer and ask for owner access.';
+      if (role != Role.customer) {
+        return 'Only the company owner account can manage staff and the shop.';
       }
       return b.register(
         name: name.trim(),

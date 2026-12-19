@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
@@ -37,49 +37,51 @@ class _ShopSearchScreenState extends State<ShopSearchScreen> {
 
   Widget _body(BuildContext context, AppState state) {
     final scheme = Theme.of(context).colorScheme;
-    final query = _controller.text;
-    if (query.trim().isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Recent searches',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            children: [
-              ActionChip(
-                label: Text(state.shopName), onPressed: () => setState(() => _controller.text = state.shopName),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Type the name of the laundry shop to find it.',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      );
-    }
-    final results = state.searchBranches(query);
-    if (results.isEmpty) {
-      return const Center(
+    final q = _controller.text.trim().toLowerCase();
+    final activeBranches = state.branches.where((b) => b.active).toList();
+    final results = q.isEmpty
+        ? activeBranches
+        : activeBranches
+              .where(
+                (b) =>
+                    b.name.toLowerCase().contains(q) ||
+                    b.address.toLowerCase().contains(q) ||
+                    b.shopName.toLowerCase().contains(q),
+              )
+              .toList();
+
+    if (activeBranches.isEmpty) {
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
-            "Can't find the shop? Check the spelling of the shop name and try again.",
+            'No branches are available right now. Please check back later.',
             textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ),
       );
     }
+
+    if (results.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'No branch matches "$q". Clear the search to see all branches.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+
     return ListView(
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-            '${results.length} result${results.length == 1 ? '' : 's'}',
+            '${state.shopName} · ${results.length} branch${results.length == 1 ? '' : 'es'}',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ),
@@ -89,14 +91,14 @@ class _ShopSearchScreenState extends State<ShopSearchScreen> {
             child: Row(
               children: [
                 Container(
-                  width: 60,
-                  height: 60,
+                  width: 56,
+                  height: 56,
                   decoration: BoxDecoration(
                     color: scheme.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
-                    Icons.local_laundry_service,
+                    Icons.storefront_outlined,
                     color: scheme.primary,
                   ),
                 ),
@@ -106,18 +108,24 @@ class _ShopSearchScreenState extends State<ShopSearchScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        b.shopName,
+                        b.name,
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
                         ),
                       ),
-                      Text(b.name),
+                      Text(
+                        b.address,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                       Text(
                         b.hours,
                         style: TextStyle(
                           color: scheme.onSurfaceVariant,
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
                     ],
@@ -135,17 +143,16 @@ class _ShopSearchScreenState extends State<ShopSearchScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Find a laundry shop')),
+      appBar: AppBar(title: const Text('Select a branch')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             TextField(
               controller: _controller,
-              autofocus: true,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Type the shop name',
+                hintText: 'Filter branches by name or street',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _controller.text.isEmpty
                     ? null
@@ -194,7 +201,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.branch.shopName,
+              state.shopName,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             Text(

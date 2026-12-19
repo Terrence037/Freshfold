@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -291,6 +291,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  BigButton(
+                    label: 'Continue with Google',
+                    outlined: true,
+                    icon: Icons.account_circle_outlined,
+                    onPressed: _busy ? null : _googleSignUp,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Expanded(child: Divider()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'or register with email',
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                      const Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   _field(_name, 'Full name'),
                   _field(_email, 'Email', type: TextInputType.emailAddress),
                   _field(_phone, 'Mobile number', type: TextInputType.phone),
@@ -316,27 +337,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   BigButton(
                     label: _busy ? 'Creating account...' : 'Create account',
                     onPressed: _busy ? null : _submit,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Expanded(child: Divider()),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'or',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                      const Expanded(child: Divider()),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  BigButton(
-                    label: 'Continue with Google',
-                    outlined: true,
-                    icon: Icons.account_circle_outlined,
-                    onPressed: _busy ? null : _googleSignUp,
                   ),
                 ],
               ),

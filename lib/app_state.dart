@@ -11,6 +11,7 @@ part 'state/app_state_inventory.dart';
 part 'state/app_state_orders.dart';
 part 'state/app_state_owner.dart';
 part 'state/app_state_seed.dart';
+part 'state/app_state_staff.dart';
 
 abstract class _AppStateBase extends ChangeNotifier {
   _AppStateBase({DateTime Function()? clock, Backend? backend})
@@ -29,6 +30,8 @@ abstract class _AppStateBase extends ChangeNotifier {
   final List<AppNotification> _notifications = [];
   final List<ExpansionRequest> _requests = [];
   final List<DetergentItem> _detergents = [];
+  final List<AppUser> _employees = [];
+  final List<AttendanceRecord> _attendance = [];
 
   StreamSubscription<AppUser?>? _sessionSub;
   StreamSubscription<String?>? _shopSub;
@@ -48,6 +51,8 @@ abstract class _AppStateBase extends ChangeNotifier {
   bool get online => _backend != null;
   bool get ownerSelfRegistration => _backend == null;
   bool get isOwner => _current?.role == Role.owner;
+  bool get isEmployee => _current?.role == Role.employee;
+  bool get isStaff => isOwner || isEmployee;
 
   String get shopName {
     final remote = _shopName?.trim();
@@ -129,7 +134,8 @@ class AppState extends _AppStateBase
         _AppStateAuth,
         _AppStateOrders,
         _AppStateOwner,
-        _AppStateInventory {
+        _AppStateInventory,
+        _AppStateStaff {
   AppState({super.clock, super.backend}) {
     _initState();
   }

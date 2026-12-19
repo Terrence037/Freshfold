@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import 'owner_staff_screen.dart';
 
 class OwnerBranchesScreen extends StatelessWidget {
   const OwnerBranchesScreen({super.key});
@@ -133,12 +134,22 @@ class OwnerBranchesScreen extends StatelessWidget {
                   Text(
                     'Orders today: ${state.ordersForBranch(b.id).where((o) => !o.createdAt.isBefore(today)).length}',
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => _editHours(context, b),
-                      child: const Text('Set hours'),
-                    ),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => _editHours(context, b),
+                        child: const Text('Set hours'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                OwnerStaffScreen(initialBranchId: b.id),
+                          ),
+                        ),
+                        child: const Text('Staff & attendance'),
+                      ),
+                    ],
                   ),
                 ],
               ),

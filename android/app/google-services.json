@@ -12,7 +12,20 @@
           "package_name": "com.example.freshfold"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "38243954981-riochcor1kjsfar6fgtgl5ggk1boi1sd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.freshfold",
+            "certificate_hash": "27b2de5823d2a41ede67605ae5843bc0aa4a7a99"
+          }
+        },
+        {
+          "client_id": "38243954981-2mid1l5k58t5i9n9pjve20p88agvremr.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBcQmKeORxfOfsq2v_KXLyunoRMaVniOys"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "38243954981-2mid1l5k58t5i9n9pjve20p88agvremr.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
@@ -293,7 +293,8 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AppState>().currentUser;
+    final state = context.watch<AppState>();
+    final user = state.currentUser;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(
@@ -305,10 +306,6 @@ class ProfileScreen extends StatelessWidget {
                 InfoRow('Name', user?.name ?? ''),
                 InfoRow('Email', user?.email ?? ''),
                 InfoRow('Mobile', user?.phone ?? ''),
-                InfoRow(
-                  'Account type',
-                  user?.role == Role.owner ? 'Owner' : 'Customer',
-                ),
               ],
             ),
           ),
@@ -318,7 +315,6 @@ class ProfileScreen extends StatelessWidget {
             outlined: true,
             icon: Icons.logout,
             onPressed: () {
-              final state = context.read<AppState>();
               Navigator.of(context).popUntil((r) => r.isFirst);
               state.logout();
             },

@@ -61,22 +61,44 @@ mixin _AppStateSeed on _AppStateBase {
       String email,
       String phone,
       String pw,
-      Role r,
-    ) => AppUser(
+      Role r, {
+      String? branchId,
+    }) => AppUser(
       id: id,
       name: name,
       email: email,
       phone: phone,
       password: pw,
       role: r,
+      branchId: branchId,
+    );
+    final staff1 = u(
+      'u_emp1',
+      'Marco Cruz',
+      'marco@sparkle.com',
+      '09170000010',
+      'staff123',
+      Role.employee,
+      branchId: 'b1',
     );
     _users.addAll([
       u('u_owner', 'Sparkle Owner', 'owner@sparkle.com', '09170000001', 'owner123', Role.owner),
+      staff1,
       u('u_maria', 'Maria Santos', 'maria@email.com', '09171234567', 'demo123', Role.customer),
       u('u_juan', 'Juan Dela Cruz', 'juan@email.com', '09171234568', 'demo123', Role.customer),
       u('u_ana', 'Ana Reyes', 'ana@email.com', '09171234569', 'demo123', Role.customer),
       u('u_carlo', 'Carlo Lim', 'carlo@email.com', '09171234570', 'demo123', Role.customer),
     ]);
+    _employees.add(staff1);
+    _attendance.add(
+      AttendanceRecord(
+        id: 'att_seed_1',
+        employeeId: staff1.id,
+        employeeName: staff1.name,
+        branchId: 'b1',
+        clockIn: now.subtract(const Duration(hours: 2, minutes: 15)),
+      ),
+    );
     _branches.addAll(AppState.defaultBranches());
     _services.addAll(AppState.defaultServices());
     _detergents.addAll(defaultDetergents());

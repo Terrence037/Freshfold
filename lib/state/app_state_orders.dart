@@ -132,8 +132,14 @@ mixin _AppStateOrders on _AppStateBase {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
+  bool _canManageOrder(Order o) {
+    if (isOwner) return true;
+    if (isEmployee && _current?.branchId == o.branchId) return true;
+    return false;
+  }
+
   Future<bool> acceptOrder(Order o) async {
-    if (!isOwner || o.accepted) return false;
+    if (!_canManageOrder(o) || o.accepted) return false;
     o.accepted = true;
     notifyListeners();
     if (!await _remote((b) => b.saveOrderStatus(o))) return false;
@@ -146,7 +152,7 @@ mixin _AppStateOrders on _AppStateBase {
   }
 
   Future<bool> setStatus(Order o, OrderStatus target) async {
-    if (!isOwner || !o.accepted) return false;
+    if (!_canManageOrder(o) || !o.accepted) return false;
     if (o.status.next != target) return false;
     o.status = target;
     o.history.add(StatusEntry(target, now));
@@ -157,7 +163,7 @@ mixin _AppStateOrders on _AppStateBase {
   }
 
   Future<bool> updateWeight(Order o, double kg) async {
-    if (!isOwner || kg <= 0) return false;
+    if (!_canManageOrder(o) || kg <= 0) return false;
     for (final l in o.lines) {
       if (l.unit == PriceUnit.kg) {
         l.qty = kg;

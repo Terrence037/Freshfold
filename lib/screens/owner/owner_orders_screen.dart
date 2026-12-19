@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
@@ -10,10 +10,12 @@ class OwnerOrdersScreen extends StatefulWidget {
     super.key,
     this.filter,
     this.onFilterChanged,
+    this.branchId,
   });
 
   final String? filter;
   final ValueChanged<String>? onFilterChanged;
+  final String? branchId;
 
   @override
   State<OwnerOrdersScreen> createState() => _OwnerOrdersScreenState();
@@ -57,7 +59,7 @@ class _OwnerOrdersScreenState extends State<OwnerOrdersScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
-    final all = state.ordersForBranch(null);
+    final all = state.ordersForBranch(widget.branchId);
     final q = _query.trim().toLowerCase();
     final shown = all
         .where((o) => _inFilter(o, _activeFilter))

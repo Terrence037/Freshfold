@@ -1,6 +1,6 @@
-﻿// Data models and small formatting helpers for FreshFold.
+// Data models and small formatting helpers for FreshFold.
 
-enum Role { customer, owner }
+enum Role { customer, employee, owner }
 
 enum PriceUnit { kg, item }
 
@@ -58,6 +58,13 @@ String timeLabel(DateTime d) {
   return '$h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
 }
 
+String durationLabel(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes.remainder(60);
+  if (h == 0) return '${m}m';
+  return '${h}h ${m}m';
+}
+
 class AppUser {
   AppUser({
     required this.id,
@@ -66,6 +73,8 @@ class AppUser {
     required this.phone,
     required this.password,
     required this.role,
+    this.branchId,
+    this.active = true,
   });
 
   final String id;
@@ -74,6 +83,49 @@ class AppUser {
   final String phone;
   final String password;
   final Role role;
+  String? branchId;
+  bool active;
+
+  AppUser copyWith({
+    String? name,
+    String? phone,
+    Role? role,
+    String? branchId,
+    bool? active,
+  }) => AppUser(
+    id: id,
+    name: name ?? this.name,
+    email: email,
+    phone: phone ?? this.phone,
+    password: password,
+    role: role ?? this.role,
+    branchId: branchId ?? this.branchId,
+    active: active ?? this.active,
+  );
+}
+
+class AttendanceRecord {
+  AttendanceRecord({
+    required this.id,
+    required this.employeeId,
+    required this.employeeName,
+    required this.branchId,
+    required this.clockIn,
+    this.clockOut,
+    this.note = '',
+  });
+
+  final String id;
+  final String employeeId;
+  final String employeeName;
+  final String branchId;
+  final DateTime clockIn;
+  DateTime? clockOut;
+  String note;
+
+  bool get isClockedIn => clockOut == null;
+
+  Duration shiftDuration(DateTime now) => (clockOut ?? now).difference(clockIn);
 }
 
 class Branch {

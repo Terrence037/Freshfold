@@ -1,14 +1,22 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'backend.dart';
 import 'models.dart';
 
 /// Firebase Authentication + Cloud Firestore implementation of [Backend].
-class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, ShopSettingsBackend {
+class FirestoreBackend
+    implements
+        Backend,
+        InventoryBackend,
+        GoogleAuthBackend,
+        ShopSettingsBackend,
+        StaffBackend {
   FirestoreBackend({FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? FirebaseAuth.instance,
       _db = firestore ?? FirebaseFirestore.instance;
@@ -24,6 +32,8 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
 
   static DateTime _date(dynamic v) =>
       v is Timestamp ? v.toDate() : DateTime.now();
+  static DateTime? _dateOrNull(dynamic v) =>
+      v is Timestamp ? v.toDate() : null;
   static double _num(dynamic v) => v is num ? v.toDouble() : 0;
   static String _str(dynamic v) => v is String ? v : '';
 
@@ -32,13 +42,21 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
     orElse: () => OrderStatus.placed,
   );
 
+  static Role _role(dynamic v) => switch (v) {
+    'owner' => Role.owner,
+    'employee' => Role.employee,
+    _ => Role.customer,
+  };
+
   static AppUser _user(String id, Map<String, dynamic> m) => AppUser(
     id: id,
     name: _str(m['name']),
     email: _str(m['email']),
     phone: _str(m['phone']),
     password: '',
-    role: m['role'] == 'owner' ? Role.owner : Role.customer,
+    role: _role(m['role']),
+    branchId: m['branchId'] is String ? m['branchId'] as String : null,
+    active: m['active'] != false,
   );
 
   static Branch _branch(String id, Map<String, dynamic> m) => Branch(
@@ -105,6 +123,26 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
     'branchId': d.branchId,
     'note': d.note,
     'updatedAt': Timestamp.fromDate(d.updatedAt),
+  };
+
+  static AttendanceRecord _attendance(String id, Map<String, dynamic> m) =>
+      AttendanceRecord(
+        id: id,
+        employeeId: _str(m['employeeId']),
+        employeeName: _str(m['employeeName']),
+        branchId: _str(m['branchId']),
+        clockIn: _date(m['clockIn']),
+        clockOut: _dateOrNull(m['clockOut']),
+        note: _str(m['note']),
+      );
+
+  static Map<String, dynamic> _attendanceMap(AttendanceRecord r) => {
+    'employeeId': r.employeeId,
+    'employeeName': r.employeeName,
+    'branchId': r.branchId,
+    'clockIn': Timestamp.fromDate(r.clockIn),
+    'clockOut': r.clockOut == null ? null : Timestamp.fromDate(r.clockOut!),
+    'note': r.note,
   };
 
   static List<Map<String, dynamic>> _linesMap(Order o) => [
@@ -279,15 +317,14 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
 
   Future<void> _createDefaultProfile(User user) {
     final email = (user.email ?? '').trim();
-    final isOwnerEmail =
-        user.emailVerified && email.toLowerCase() == 'yourname@gmail.com';
     return _col('users').doc(user.uid).set({
       'name':
           user.displayName ??
           (email.contains('@') ? email.split('@').first : 'Customer'),
       'email': email,
       'phone': user.phoneNumber ?? '',
-      'role': isOwnerEmail ? 'owner' : 'customer',
+      'role': 'customer',
+      'active': true,
     });
   }
 
@@ -306,12 +343,24 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
   @override
   Future<String?> signInWithGoogle() async {
     try {
-      final provider = GoogleAuthProvider()..addScope('email');
       if (kIsWeb) {
+        final provider = GoogleAuthProvider()..addScope('email');
         await _auth.signInWithPopup(provider);
-      } else {
-        await _auth.signInWithProvider(provider);
+        return null;
       }
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        return 'Google sign-in was cancelled.';
+      }
+      final googleAuth = await googleUser.authentication;
+      if (googleAuth.idToken == null) {
+        return 'Google sign-in failed to get an ID token. Make sure your Android SHA-1 is added in Firebase Console.';
+      }
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      await _auth.signInWithCredential(credential);
       return null;
     } on FirebaseAuthException catch (e) {
       return _authMessage(e.code);
@@ -338,6 +387,7 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
         'email': email,
         'phone': phone,
         'role': 'customer',
+        'active': true,
       });
       return null;
     } on FirebaseAuthException catch (e) {
@@ -349,10 +399,77 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
     }
   }
 
+  /// Creates an employee Auth account via a secondary FirebaseApp so the
+  /// signed-in Owner stays logged in.
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<String?> registerEmployee({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String branchId,
+  }) async {
+    FirebaseApp? secondary;
+    try {
+      final primary = _auth.app;
+      final appName = 'emp-reg-${DateTime.now().microsecondsSinceEpoch}';
+      secondary = await Firebase.initializeApp(
+        name: appName,
+        options: primary.options,
+      );
+      final secAuth = FirebaseAuth.instanceFor(app: secondary);
+      final cred = await secAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final uid = cred.user!.uid;
+      await _col('users').doc(uid).set({
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'role': 'employee',
+        'branchId': branchId,
+        'active': true,
+      });
+      await secAuth.signOut();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _authMessage(e.code);
+    } catch (e) {
+      return 'Could not register employee: $e';
+    } finally {
+      try {
+        await secondary?.delete();
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    if (!kIsWeb) {
+      try {
+        await GoogleSignIn().signOut();
+      } catch (_) {}
+    }
+    await _auth.signOut();
+  }
 
   // ---------------------------------------------------------------- streams
+
+  @override
+  Stream<String?> watchShopName() => _col('settings')
+      .doc('shop')
+      .snapshots()
+      .map((s) {
+        final name = s.data()?['shopName'];
+        return name is String && name.trim().isNotEmpty ? name.trim() : null;
+      });
+
+  @override
+  Future<void> saveShopName(String name) => _col('settings').doc('shop').set({
+    'shopName': name,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
 
   @override
   Stream<List<Branch>> watchBranches() =>
@@ -368,9 +485,14 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
 
   @override
   Stream<List<Order>> watchOrders(AppUser user) {
-    final Query<Map<String, dynamic>> q = user.role == Role.owner
-        ? _col('orders')
-        : _col('orders').where('customerId', isEqualTo: user.id);
+    final Query<Map<String, dynamic>> q = switch (user.role) {
+      Role.owner => _col('orders'),
+      Role.employee => _col('orders').where(
+        'branchId',
+        isEqualTo: user.branchId ?? '',
+      ),
+      Role.customer => _col('orders').where('customerId', isEqualTo: user.id),
+    };
     return q.snapshots().map(
       (s) => s.docs.map((d) => _order(d.id, d.data())).toList(),
     );
@@ -420,25 +542,26 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
           .map((s) => s.docs.map((d) => _request(d.data())).toList());
 
   @override
-  Stream<String?> watchShopName() => _col('settings')
-      .doc('shop')
-      .snapshots()
-      .map((s) {
-        final name = s.data()?['shopName'];
-        return name is String && name.trim().isNotEmpty ? name.trim() : null;
-      });
-
-  @override
-  Future<void> saveShopName(String name) => _col('settings').doc('shop').set({
-    'shopName': name,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-
-  @override
   Stream<List<DetergentItem>> watchDetergents() =>
       _col('inventory')
           .snapshots()
           .map((s) => s.docs.map((d) => _detergent(d.id, d.data())).toList());
+
+  @override
+  Stream<List<AppUser>> watchEmployees() => _col('users')
+      .where('role', isEqualTo: 'employee')
+      .snapshots()
+      .map((s) => s.docs.map((d) => _user(d.id, d.data())).toList());
+
+  @override
+  Stream<List<AttendanceRecord>> watchAttendance(AppUser user) {
+    final Query<Map<String, dynamic>> q = user.role == Role.owner
+        ? _col('attendance')
+        : _col('attendance').where('employeeId', isEqualTo: user.id);
+    return q.snapshots().map(
+      (s) => s.docs.map((d) => _attendance(d.id, d.data())).toList(),
+    );
+  }
 
   // ----------------------------------------------------------------- writes
 
@@ -447,12 +570,9 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
     List<Branch> branches,
     List<Service> services,
   ) async {
-    final existing = await _col('branches').limit(1).get();
-    if (existing.docs.isNotEmpty) return;
+    final existingServices = await _col('services').limit(1).get();
+    if (existingServices.docs.isNotEmpty) return;
     final batch = _db.batch();
-    for (final b in branches) {
-      batch.set(_col('branches').doc(b.id), _branchMap(b));
-    }
     for (final s in services) {
       batch.set(_col('services').doc(s.id), _serviceMap(s));
     }
@@ -460,15 +580,7 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
   }
 
   @override
-  Future<void> seedDetergentsIfEmpty(List<DetergentItem> items) async {
-    final existing = await _col('inventory').limit(1).get();
-    if (existing.docs.isNotEmpty) return;
-    final batch = _db.batch();
-    for (final item in items) {
-      batch.set(_col('inventory').doc(item.id), _detergentMap(item));
-    }
-    await batch.commit();
-  }
+  Future<void> seedDetergentsIfEmpty(List<DetergentItem> items) async {}
 
   @override
   Future<void> createOrder(Order order) =>
@@ -515,6 +627,19 @@ class FirestoreBackend implements Backend, InventoryBackend, GoogleAuthBackend, 
 
   @override
   Future<void> deleteDetergent(String id) => _col('inventory').doc(id).delete();
+
+  @override
+  Future<void> saveEmployee(AppUser employee) =>
+      _col('users').doc(employee.id).update({
+        'branchId': employee.branchId,
+        'active': employee.active,
+      });
+
+  @override
+  Future<void> saveAttendance(AttendanceRecord record) =>
+      _col('attendance')
+          .doc(record.id)
+          .set(_attendanceMap(record), SetOptions(merge: true));
 
   @override
   Future<void> addNotification(AppNotification n) => _col('notifications').add({
