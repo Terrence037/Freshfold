@@ -66,24 +66,35 @@ class OwnerServicesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final isOwner = state.isOwner;
     final lowCount = state.lowStockDetergents().length;
+    // A manager sees the shared services and their own branch's.
+    final list = [
+      for (final s in state.services)
+        if (isOwner || s.branchId == 'all' || s.branchId == state.myBranchId) s,
+    ];
+    String scopeText(Service s) {
+      if (s.branchId == 'all') return 'All branches';
+      return state.branchById(s.branchId)?.name ?? 'One branch';
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Services and prices'),
         actions: [
-          IconButton(
-            tooltip: 'Detergent inventory',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const DetergentInventoryScreen(),
+          if (isOwner)
+            IconButton(
+              tooltip: 'Detergent inventory',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DetergentInventoryScreen(),
+                ),
+              ),
+              icon: Badge(
+                isLabelVisible: lowCount > 0,
+                label: Text('$lowCount'),
+                child: const Icon(Icons.cleaning_services_outlined),
               ),
             ),
-            icon: Badge(
-              isLabelVisible: lowCount > 0,
-              label: Text('$lowCount'),
-              child: const Icon(Icons.cleaning_services_outlined),
-            ),
-          ),
           IconButton(
             tooltip: 'Add service',
             icon: const Icon(Icons.add),
@@ -97,7 +108,14 @@ class OwnerServicesScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final s in state.services)
+          if (list.isEmpty)
+            const EmptyState(
+              icon: Icons.local_laundry_service_outlined,
+              title: 'No services yet',
+              message: 'Tap + to add the first service for your customers.',
+              compact: true,
+            ),
+          for (final s in list)
             AppCard(
               child: Row(
                 children: [
@@ -112,18 +130,43 @@ class OwnerServicesScreen extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         Text('${money(s.price)} per ${unitText(s.unit)}'),
+                        const SizedBox(height: 4),
                         Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
                           children: [
-                            TextButton(
-                              onPressed: () => _editPrice(context, s),
-                              child: const Text('Edit price'),
-                            ),
-                            TextButton(
-                              onPressed: () => _changePhoto(context, s),
-                              child: const Text('Photo'),
-                            ),
+                            InfoBadge(scopeText(s), icon: Icons.store_outlined),
+                            if (s.isHandwash)
+                              const InfoBadge(
+                                'Hand wash',
+                                icon: Icons.back_hand_outlined,
+                              ),
                           ],
                         ),
+                        if (state.canEditService(s))
+                          Wrap(
+                            children: [
+                              TextButton(
+                                onPressed: () => _editPrice(context, s),
+                                child: const Text('Edit price'),
+                              ),
+                              TextButton(
+                                onPressed: () => _changePhoto(context, s),
+                                child: const Text('Photo'),
+                              ),
+                            ],
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Set by the owner',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -131,7 +174,9 @@ class OwnerServicesScreen extends StatelessWidget {
                     children: [
                       Switch(
                         value: s.available,
-                        onChanged: (_) => state.toggleService(s),
+                        onChanged: state.canEditService(s)
+                            ? (_) => state.toggleService(s)
+                            : null,
                       ),
                       Text(
                         s.available ? 'On' : 'Off',
@@ -146,10 +191,11 @@ class OwnerServicesScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
-          Text(
-            'New service categories and extra features are activated through an expansion request (see Branches).',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
+          if (isOwner)
+            Text(
+              'New service categories and extra features are activated through an expansion request (see Branches).',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
         ],
       ),
     );
@@ -168,6 +214,7 @@ class _AddServiceDialogState extends State<_AddServiceDialog> {
   final _price = TextEditingController();
   PriceUnit _unit = PriceUnit.kg;
   String _category = 'Wash';
+  String _scope = 'all';
   String? _error;
 
   @override
@@ -183,6 +230,7 @@ class _AddServiceDialogState extends State<_AddServiceDialog> {
       category: _category,
       price: double.tryParse(_price.text.trim()) ?? 0,
       unit: _unit,
+      branchId: _scope,
     );
     if (!mounted) return;
     if (err == null) {
@@ -194,6 +242,7 @@ class _AddServiceDialogState extends State<_AddServiceDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
     return AlertDialog(
       title: const Text('Add new service'),
       content: SingleChildScrollView(
@@ -228,11 +277,32 @@ class _AddServiceDialogState extends State<_AddServiceDialog> {
               ],
               onChanged: (v) => setState(() => _unit = v ?? _unit),
             ),
+            if (state.isOwner)
+              DropdownButton<String>(
+                value: state.branches.any((b) => b.id == _scope) ? _scope : 'all',
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(
+                    value: 'all',
+                    child: Text('Offered at: all branches'),
+                  ),
+                  for (final b in state.branches)
+                    DropdownMenuItem(
+                      value: b.id,
+                      child: Text('Offered at: ${b.name}'),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _scope = v ?? 'all'),
+              ),
             DropdownButton<String>(
               value: _category,
               isExpanded: true,
               items: const [
                 DropdownMenuItem(value: 'Wash', child: Text('Category: Wash')),
+                DropdownMenuItem(
+                  value: 'Hand wash',
+                  child: Text('Category: Hand wash'),
+                ),
                 DropdownMenuItem(
                   value: 'Dry clean',
                   child: Text('Category: Dry clean'),
@@ -247,10 +317,7 @@ class _AddServiceDialogState extends State<_AddServiceDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: ErrorBanner(_error!),
               ),
           ],
         ),

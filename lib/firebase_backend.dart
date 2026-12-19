@@ -16,7 +16,8 @@ class FirestoreBackend
         InventoryBackend,
         GoogleAuthBackend,
         ShopSettingsBackend,
-        StaffBackend {
+        StaffBackend,
+        RiderBackend {
   FirestoreBackend({FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? FirebaseAuth.instance,
       _db = firestore ?? FirebaseFirestore.instance;
@@ -44,9 +45,19 @@ class FirestoreBackend
 
   static Role _role(dynamic v) => switch (v) {
     'owner' => Role.owner,
+    'manager' => Role.manager,
     'employee' => Role.employee,
     _ => Role.customer,
   };
+
+  static String _roleName(Role r) => switch (r) {
+    Role.owner => 'owner',
+    Role.manager => 'manager',
+    Role.employee => 'employee',
+    Role.customer => 'customer',
+  };
+
+  static double? _numOrNull(dynamic v) => v is num ? v.toDouble() : null;
 
   static AppUser _user(String id, Map<String, dynamic> m) => AppUser(
     id: id,
@@ -66,6 +77,10 @@ class FirestoreBackend
     address: _str(m['address']),
     hours: _str(m['hours']),
     active: m['active'] != false,
+    offersDelivery: m['offersDelivery'] != false,
+    offersHandwash: m['offersHandwash'] == true,
+    lat: _numOrNull(m['lat']),
+    lng: _numOrNull(m['lng']),
   );
 
   static Map<String, dynamic> _branchMap(Branch b) => {
@@ -74,6 +89,10 @@ class FirestoreBackend
     'address': b.address,
     'hours': b.hours,
     'active': b.active,
+    'offersDelivery': b.offersDelivery,
+    'offersHandwash': b.offersHandwash,
+    'lat': b.lat,
+    'lng': b.lng,
   };
 
   static Service _service(String id, Map<String, dynamic> m) => Service(
@@ -85,6 +104,7 @@ class FirestoreBackend
     unit: m['unit'] == 'kg' ? PriceUnit.kg : PriceUnit.item,
     available: m['available'] != false,
     imageUrl: m['imageUrl'] is String ? m['imageUrl'] as String : null,
+    branchId: _str(m['branchId']).isEmpty ? 'all' : _str(m['branchId']),
   );
 
   static Map<String, dynamic> _serviceMap(Service s) => {
@@ -95,6 +115,7 @@ class FirestoreBackend
     'unit': s.unit == PriceUnit.kg ? 'kg' : 'item',
     'available': s.available,
     'imageUrl': s.imageUrl,
+    'branchId': s.branchId,
   };
 
   static DetergentItem _detergent(String id, Map<String, dynamic> m) =>
@@ -179,6 +200,7 @@ class FirestoreBackend
     'status': o.status.name,
     'accepted': o.accepted,
     'history': _historyMap(o),
+    'delivery': o.delivery,
   };
 
   static Order _order(String id, Map<String, dynamic> m) {
@@ -207,7 +229,11 @@ class FirestoreBackend
       createdAt: _date(m['createdAt']),
       note: _str(m['note']),
       paid: m['paid'] == true,
+      delivery: m['delivery'] != false,
     );
+    o.riderLat = _numOrNull(m['riderLat']);
+    o.riderLng = _numOrNull(m['riderLng']);
+    o.riderUpdatedAt = _dateOrNull(m['riderUpdatedAt']);
     o.status = _status(m['status']);
     o.accepted = m['accepted'] == true;
     o.rating = m['rating'] is num ? (m['rating'] as num).toInt() : null;
@@ -408,6 +434,7 @@ class FirestoreBackend
     required String phone,
     required String password,
     required String branchId,
+    Role role = Role.employee,
   }) async {
     FirebaseApp? secondary;
     try {
@@ -427,7 +454,7 @@ class FirestoreBackend
         'name': name,
         'email': email,
         'phone': phone,
-        'role': 'employee',
+        'role': _roleName(role == Role.manager ? Role.manager : Role.employee),
         'branchId': branchId,
         'active': true,
       });
@@ -487,7 +514,7 @@ class FirestoreBackend
   Stream<List<Order>> watchOrders(AppUser user) {
     final Query<Map<String, dynamic>> q = switch (user.role) {
       Role.owner => _col('orders'),
-      Role.employee => _col('orders').where(
+      Role.employee || Role.manager => _col('orders').where(
         'branchId',
         isEqualTo: user.branchId ?? '',
       ),
@@ -549,15 +576,19 @@ class FirestoreBackend
 
   @override
   Stream<List<AppUser>> watchEmployees() => _col('users')
-      .where('role', isEqualTo: 'employee')
+      .where('role', whereIn: ['employee', 'manager'])
       .snapshots()
       .map((s) => s.docs.map((d) => _user(d.id, d.data())).toList());
 
   @override
   Stream<List<AttendanceRecord>> watchAttendance(AppUser user) {
-    final Query<Map<String, dynamic>> q = user.role == Role.owner
-        ? _col('attendance')
-        : _col('attendance').where('employeeId', isEqualTo: user.id);
+    final Query<Map<String, dynamic>> q = switch (user.role) {
+      Role.owner => _col('attendance'),
+      Role.manager => _col(
+        'attendance',
+      ).where('branchId', isEqualTo: user.branchId ?? ''),
+      _ => _col('attendance').where('employeeId', isEqualTo: user.id),
+    };
     return q.snapshots().map(
       (s) => s.docs.map((d) => _attendance(d.id, d.data())).toList(),
     );
@@ -594,6 +625,15 @@ class FirestoreBackend
         'accepted': order.accepted,
         'history': _historyMap(order),
       });
+
+  @override
+  Future<void> saveRiderLocation(Order order) => _col('orders').doc(order.id).update({
+    'riderLat': order.riderLat,
+    'riderLng': order.riderLng,
+    'riderUpdatedAt': order.riderUpdatedAt == null
+        ? null
+        : Timestamp.fromDate(order.riderUpdatedAt!),
+  });
 
   @override
   Future<void> saveOrderLines(Order order) =>

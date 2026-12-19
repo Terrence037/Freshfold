@@ -1,12 +1,15 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
 import '../../models.dart';
-import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/fresh_map.dart';
+import 'branch_location_picker.dart';
 import 'owner_staff_screen.dart';
 
+/// Branch management. Owners see every branch; a manager sees only their own
+/// and cannot add branches or change the shop name.
 class OwnerBranchesScreen extends StatelessWidget {
   const OwnerBranchesScreen({super.key});
 
@@ -20,10 +23,7 @@ class OwnerBranchesScreen extends StatelessWidget {
     if (text == null || !context.mounted) return;
     final ok = await state.setShopName(text);
     if (!context.mounted) return;
-    showMsg(
-      context,
-      ok ? 'Shop name updated in Firebase.' : 'Enter a valid shop name.',
-    );
+    showMsg(context, ok ? 'Shop name updated.' : 'Enter a valid shop name.');
   }
 
   Future<void> _editHours(BuildContext context, Branch b) async {
@@ -52,47 +52,73 @@ class OwnerBranchesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
-    final colors = context.appColors;
+    final isOwner = state.isOwner;
     final n = state.now;
     final today = DateTime(n.year, n.month, n.day);
+    final branches = isOwner
+        ? state.branches
+        : state.branches.where((b) => b.id == state.myBranchId).toList();
+    final located = [
+      for (final b in branches)
+        if (b.hasLocation) b,
+    ];
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Branches')),
+      appBar: AppBar(title: Text(isOwner ? 'Branches' : 'My branch')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          AppCard(
-            color: colors.mintSurface,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Shop name',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
+          if (isOwner)
+            AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Shop name',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      Text(
-                        state.shopName,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                        Text(
+                          state.shopName,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                OutlinedButton(
-                  onPressed: () => _editShopName(context, state),
-                  child: const Text('Edit'),
-                ),
+                  OutlinedButton(
+                    onPressed: () => _editShopName(context, state),
+                    child: const Text('Edit'),
+                  ),
+                ],
+              ),
+            ),
+          if (located.isNotEmpty) ...[
+            FreshMap(
+              height: 190,
+              semanticLabel: 'Map of branches',
+              pins: [
+                for (final b in located)
+                  MapPin(lat: b.lat!, lng: b.lng!, label: b.name),
               ],
             ),
-          ),
-          for (final b in state.branches)
+            const SizedBox(height: 12),
+          ],
+          if (branches.isEmpty)
+            const EmptyState(
+              icon: Icons.store_outlined,
+              title: 'No branches yet',
+              message: 'Add your first branch to start taking orders.',
+              compact: true,
+            ),
+          for (final b in branches)
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,27 +130,14 @@ class OwnerBranchesScreen extends StatelessWidget {
                           b.name,
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 16,
+                            fontSize: 17,
                           ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Active',
-                          style: TextStyle(
-                            color: scheme.onPrimaryContainer,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      InfoBadge(
+                        b.active ? 'Open for booking' : 'Closed',
+                        icon: b.active ? Icons.check_circle_outline : Icons.block,
+                        on: b.active,
                       ),
                     ],
                   ),
@@ -133,72 +146,132 @@ class OwnerBranchesScreen extends StatelessWidget {
                   Text('Hours: ${b.hours}'),
                   Text(
                     'Orders today: ${state.ordersForBranch(b.id).where((o) => !o.createdAt.isBefore(today)).length}',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
-                  Row(
+                  const Divider(height: 24),
+                  OptionSwitch(
+                    icon: Icons.delivery_dining,
+                    title: 'Pick-up and delivery',
+                    description: b.offersDelivery
+                        ? 'Riders collect and return laundry. Customers can also drop off.'
+                        : 'Off: customers drop off and collect at the shop.',
+                    value: b.offersDelivery,
+                    onChanged: (v) async {
+                      final ok = await state.setBranchOptions(b, delivery: v);
+                      if (!context.mounted) return;
+                      showMsg(
+                        context,
+                        ok
+                            ? (v
+                                  ? 'Delivery is on for ${b.name}.'
+                                  : 'Delivery is off for ${b.name}.')
+                            : 'Could not save the change.',
+                      );
+                    },
+                  ),
+                  OptionSwitch(
+                    icon: Icons.back_hand_outlined,
+                    title: 'Hand wash',
+                    description: b.offersHandwash
+                        ? 'Hand wash services show for customers of this branch.'
+                        : 'Off: hand wash services are hidden at this branch.',
+                    value: b.offersHandwash,
+                    onChanged: (v) async {
+                      final ok = await state.setBranchOptions(b, handwash: v);
+                      if (!context.mounted) return;
+                      showMsg(
+                        context,
+                        ok
+                            ? (v
+                                  ? 'Hand wash is on for ${b.name}.'
+                                  : 'Hand wash is off for ${b.name}.')
+                            : 'Could not save the change.',
+                      );
+                    },
+                  ),
+                  Wrap(
+                    spacing: 4,
                     children: [
-                      TextButton(
+                      TextButton.icon(
                         onPressed: () => _editHours(context, b),
-                        child: const Text('Set hours'),
+                        icon: const Icon(Icons.schedule),
+                        label: const Text('Set hours'),
                       ),
-                      TextButton(
+                      TextButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) =>
-                                OwnerStaffScreen(initialBranchId: b.id),
+                            builder: (_) => BranchLocationPicker(branch: b),
                           ),
                         ),
-                        child: const Text('Staff & attendance'),
+                        icon: const Icon(Icons.place_outlined),
+                        label: Text(
+                          b.hasLocation ? 'Move on map' : 'Set map location',
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => OwnerStaffScreen(
+                              initialBranchId: b.id,
+                              fixedBranchId: isOwner ? null : b.id,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.badge_outlined),
+                        label: const Text('Staff & attendance'),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-          OutlinedButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => const _AddBranchDialog(),
-            ),
-            icon: const Icon(Icons.add),
-            label: const Text('Add branch'),
-          ),
-          const SizedBox(height: 12),
-          BigButton(
-            label: 'Request expansion',
-            onPressed: () => _requestExpansion(context),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Expansion requests (new branch, service category, or feature module) are sent to the developer for activation and billing.',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
-          const SectionTitle('Expansion requests'),
-          if (state.expansionRequests.isEmpty)
-            Text(
-              'No requests yet.',
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            )
-          else
-            for (final r in state.expansionRequests.reversed)
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      r.type,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    if (r.note.isNotEmpty) Text(r.note),
-                    Text(
-                      '${r.status} \u00b7 ${shortDate(r.time)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+          if (isOwner) ...[
+            OutlinedButton.icon(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const _AddBranchDialog(),
               ),
+              icon: const Icon(Icons.add),
+              label: const Text('Add branch'),
+            ),
+            const SizedBox(height: 12),
+            BigButton(
+              label: 'Request expansion',
+              onPressed: () => _requestExpansion(context),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Expansion requests (new branch, service category, or feature module) are sent to the developer for activation and billing.',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            const SectionTitle('Expansion requests'),
+            if (state.expansionRequests.isEmpty)
+              Text(
+                'No requests yet.',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              )
+            else
+              for (final r in state.expansionRequests.reversed)
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.type,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      if (r.note.isNotEmpty) Text(r.note),
+                      Text(
+                        '${r.status} \u00b7 ${shortDate(r.time)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+          ],
         ],
       ),
     );
@@ -262,13 +335,18 @@ class _AddBranchDialogState extends State<_AddBranchDialog> {
               controller: _hours,
               decoration: const InputDecoration(labelText: 'Opening hours'),
             ),
+            const SizedBox(height: 6),
+            Text(
+              'You can turn delivery and hand wash on and set the map location after adding the branch.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: ErrorBanner(_error!),
               ),
           ],
         ),

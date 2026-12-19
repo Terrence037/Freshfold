@@ -9,7 +9,10 @@ import '../../widgets.dart';
 import 'owner_branch_selector.dart';
 
 class OwnerReportScreen extends StatefulWidget {
-  const OwnerReportScreen({super.key});
+  const OwnerReportScreen({super.key, this.fixedBranchId});
+
+  /// Set for a branch manager: the report is locked to that branch.
+  final String? fixedBranchId;
 
   @override
   State<OwnerReportScreen> createState() => _OwnerReportScreenState();
@@ -18,7 +21,7 @@ class OwnerReportScreen extends StatefulWidget {
 class _OwnerReportScreenState extends State<OwnerReportScreen> {
   late DateTime _from;
   late DateTime _to;
-  String? _branchId;
+  late String? _branchId = widget.fixedBranchId;
 
   @override
   void initState() {
@@ -106,10 +109,11 @@ class _OwnerReportScreenState extends State<OwnerReportScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          BranchSelector(
-            value: _branchId,
-            onChanged: (v) => setState(() => _branchId = v),
-          ),
+          if (widget.fixedBranchId == null)
+            BranchSelector(
+              value: _branchId,
+              onChanged: (v) => setState(() => _branchId = v),
+            ),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -168,7 +172,7 @@ class _OwnerReportScreenState extends State<OwnerReportScreen> {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: scheme.outline),
             ),
             child: Table(

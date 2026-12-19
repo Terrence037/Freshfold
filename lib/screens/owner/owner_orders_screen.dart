@@ -1,9 +1,13 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
+import '../../location_service.dart';
 import '../../models.dart';
 import '../../widgets.dart';
+import '../../widgets/order_map_card.dart';
 
 class OwnerOrdersScreen extends StatefulWidget {
   const OwnerOrdersScreen({
@@ -58,7 +62,6 @@ class _OwnerOrdersScreenState extends State<OwnerOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final scheme = Theme.of(context).colorScheme;
     final all = state.ordersForBranch(widget.branchId);
     final q = _query.trim().toLowerCase();
     final shown = all
@@ -109,11 +112,10 @@ class _OwnerOrdersScreenState extends State<OwnerOrdersScreen> {
           ),
           Expanded(
             child: shown.isEmpty
-                ? Center(
-                    child: Text(
-                      'No orders in this list.',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
+                ? const EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No orders in this list',
+                    message: 'Try another filter or clear the search.',
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
@@ -158,14 +160,19 @@ class _OwnerOrderCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              StatusChip(o.status),
+              StatusChip(o.status, delivery: o.delivery),
             ],
           ),
           const SizedBox(height: 6),
           Text(o.summary),
           Text(
-            'Pickup: ${shortDate(o.pickupDate)}, ${o.slot}',
+            '${o.delivery ? 'Pickup' : 'Drop-off'}: ${shortDate(o.pickupDate)}, ${o.slot}',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          InfoBadge(
+            o.delivery ? 'Rider service' : 'Customer drop-off',
+            icon: o.delivery ? Icons.delivery_dining : Icons.storefront_outlined,
           ),
           const SizedBox(height: 10),
           Row(
@@ -217,7 +224,6 @@ class OwnerOrderDetail extends StatefulWidget {
 
 class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
   final _weight = TextEditingController();
-  OrderStatus? _selected;
 
   @override
   void dispose() {
@@ -241,19 +247,19 @@ class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
     );
   }
 
-  Future<void> _save(Order o) async {
-    final target = _selected ?? o.status;
-    if (!o.accepted) {
-      showMsg(context, 'Accept the order first.');
-      return;
-    }
-    if (target == o.status) {
-      showMsg(context, 'Select the next status first.');
-      return;
+  Future<void> _advance(Order o, OrderStatus target) async {
+    if (target == OrderStatus.completed) {
+      final ok = await confirmAction(
+        context,
+        title: 'Complete this order?',
+        message:
+            'Order ${o.id} will be marked completed and the customer can rate it. This cannot be undone.',
+        confirmLabel: 'Complete order',
+      );
+      if (!ok || !mounted) return;
     }
     final ok = await context.read<AppState>().setStatus(o, target);
     if (!mounted) return;
-    setState(() => _selected = null);
     showMsg(
       context,
       ok
@@ -273,9 +279,7 @@ class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
         body: const Center(child: Text('Order not found.')),
       );
     }
-    final next = o.status.next;
-    final items = <OrderStatus>[o.status, ?next];
-    final value = items.contains(_selected) ? _selected : o.status;
+    final next = o.nextStatus;
 
     return Scaffold(
       appBar: AppBar(title: Text('Order #${o.id}')),
@@ -307,7 +311,7 @@ class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
                     ],
                   ),
                 ),
-                StatusChip(o.status),
+                StatusChip(o.status, delivery: o.delivery),
               ],
             ),
           ),
@@ -319,11 +323,19 @@ class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
                     '${l.name} (${qtyLabel(l.qty, l.unit)} at ${money(l.price)})',
                     money(l.amount),
                   ),
-                InfoRow('Pickup and delivery fee', money(o.deliveryFee)),
+                if (o.delivery)
+                  InfoRow('Pickup and delivery fee', money(o.deliveryFee)),
                 const Divider(),
                 InfoRow('Total', money(o.total), bold: true),
                 InfoRow('Payment', o.paid ? '${o.payment} (paid)' : o.payment),
-                InfoRow('Pickup', '${shortDate(o.pickupDate)}, ${o.slot}'),
+                InfoRow(
+                  'Handling',
+                  o.delivery ? 'Rider pick-up and delivery' : 'Customer drop-off',
+                ),
+                InfoRow(
+                  o.delivery ? 'Pickup' : 'Drop-off',
+                  '${shortDate(o.pickupDate)}, ${o.slot}',
+                ),
               ],
             ),
           ),
@@ -367,39 +379,142 @@ class _OwnerOrderDetailState extends State<OwnerOrderDetail> {
           const SectionTitle('Update status'),
           AppCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DropdownButton<OrderStatus>(
-                  value: value,
-                  isExpanded: true,
-                  items: [
-                    for (final s in items)
-                      DropdownMenuItem<OrderStatus>(
-                        value: s,
-                        child: Text(s.label),
-                      ),
-                  ],
-                  onChanged: o.accepted && next != null
-                      ? (v) => setState(() => _selected = v)
-                      : null,
-                ),
-                const SizedBox(height: 10),
-                BigButton(
-                  label: 'Save status',
-                  onPressed: next == null ? null : () => _save(o),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'The customer is notified each time the status changes. A stage cannot be skipped.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
+                if (next == null)
+                  Row(
+                    children: [
+                      Icon(Icons.task_alt, color: scheme.primary),
+                      const SizedBox(width: 10),
+                      const Expanded(child: Text('This order is complete.')),
+                    ],
+                  )
+                else ...[
+                  Text(
+                    o.accepted
+                        ? 'Next step: ${next.labelFor(o.delivery)}'
+                        : 'Accept the order before updating its status.',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  BigButton(
+                    label: 'Mark as ${next.labelFor(o.delivery)}',
+                    icon: Icons.arrow_forward,
+                    onPressed: o.accepted && state.canManageOrder(o)
+                        ? () => _advance(o, next)
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'The customer is notified each time the status changes. A stage cannot be skipped.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
+          if (o.delivery &&
+              o.accepted &&
+              o.status != OrderStatus.completed &&
+              state.canManageOrder(o)) ...[
+            const SectionTitle('Rider location (optional)'),
+            _RiderLocationCard(order: o),
+          ],
+          OrderMapCard(order: o),
           const SectionTitle('Status history'),
           AppCard(child: StatusTimeline(order: o)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lets the rider share a position on the order so the customer can follow
+/// the delivery on a map. It is optional and only runs while this screen is
+/// open.
+class _RiderLocationCard extends StatefulWidget {
+  const _RiderLocationCard({required this.order});
+  final Order order;
+
+  @override
+  State<_RiderLocationCard> createState() => _RiderLocationCardState();
+}
+
+class _RiderLocationCardState extends State<_RiderLocationCard> {
+  Timer? _timer;
+  bool _live = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _share() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final state = context.read<AppState>();
+    final r = await currentLocation();
+    if (!mounted) return;
+    if (r.ok) {
+      await state.updateRiderLocation(widget.order, r.lat!, r.lng!);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = r.ok ? null : r.error;
+      if (!r.ok) _setLive(false);
+    });
+  }
+
+  void _setLive(bool on) {
+    _live = on;
+    _timer?.cancel();
+    _timer = on
+        ? Timer.periodic(const Duration(seconds: 20), (_) => _share())
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final o = widget.order;
+    final t = o.riderUpdatedAt;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t == null
+                ? 'Customers can see your position on their order map once you share it.'
+                : 'Last shared at ${timeLabel(t)}.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 10),
+          BigButton(
+            label: 'Share my location now',
+            outlined: true,
+            icon: Icons.my_location,
+            busy: _busy,
+            onPressed: _share,
+          ),
+          OptionSwitch(
+            title: 'Keep sharing',
+            description: 'Updates every 20 seconds while this screen is open.',
+            value: _live,
+            onChanged: (v) {
+              setState(() => _setLive(v));
+              if (v) _share();
+            },
+          ),
+          if (_error != null) ErrorBanner(_error!),
         ],
       ),
     );

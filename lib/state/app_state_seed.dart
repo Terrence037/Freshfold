@@ -81,15 +81,25 @@ mixin _AppStateSeed on _AppStateBase {
       Role.employee,
       branchId: 'b1',
     );
+    final manager1 = u(
+      'u_mgr1',
+      'Lena Torres',
+      'lena@sparkle.com',
+      '09170000020',
+      'manager123',
+      Role.manager,
+      branchId: 'b1',
+    );
     _users.addAll([
       u('u_owner', 'Sparkle Owner', 'owner@sparkle.com', '09170000001', 'owner123', Role.owner),
+      manager1,
       staff1,
       u('u_maria', 'Maria Santos', 'maria@email.com', '09171234567', 'demo123', Role.customer),
       u('u_juan', 'Juan Dela Cruz', 'juan@email.com', '09171234568', 'demo123', Role.customer),
       u('u_ana', 'Ana Reyes', 'ana@email.com', '09171234569', 'demo123', Role.customer),
       u('u_carlo', 'Carlo Lim', 'carlo@email.com', '09171234570', 'demo123', Role.customer),
     ]);
-    _employees.add(staff1);
+    _employees.addAll([manager1, staff1]);
     _attendance.add(
       AttendanceRecord(
         id: 'att_seed_1',

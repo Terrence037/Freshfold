@@ -200,7 +200,7 @@ void main() {
         expect(s.isOwner, isTrue);
         expect(fake.seedCalls, equals(1));
         expect(s.branches.length, equals(2));
-        expect(s.services.length, equals(4));
+        expect(s.services.length, equals(5));
         await s.logout();
         await pump();
         expect(s.isLoggedIn, isFalse);

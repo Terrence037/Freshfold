@@ -1,10 +1,20 @@
 // Data models and small formatting helpers for FreshFold.
 
-enum Role { customer, employee, owner }
+enum Role { customer, employee, manager, owner }
+
+String roleLabel(Role r) => switch (r) {
+  Role.owner => 'Owner',
+  Role.manager => 'Branch manager',
+  Role.employee => 'Branch employee',
+  Role.customer => 'Customer',
+};
 
 enum PriceUnit { kg, item }
 
 /// The six stages of a laundry order, in the only order they can happen.
+///
+/// Orders that the customer drops off and collects at the shop skip the
+/// "Out for delivery" stage (see [nextFor]).
 enum OrderStatus {
   placed('Order placed'),
   pickedUp('Picked up'),
@@ -19,6 +29,33 @@ enum OrderStatus {
   OrderStatus? get next => index + 1 < OrderStatus.values.length
       ? OrderStatus.values[index + 1]
       : null;
+
+  /// The next stage for an order, which depends on whether the shop delivers
+  /// it or the customer collects it.
+  OrderStatus? nextFor(bool delivery) {
+    final n = next;
+    if (!delivery && n == OrderStatus.outForDelivery) {
+      return OrderStatus.completed;
+    }
+    return n;
+  }
+
+  /// The stages this order will pass through, in order.
+  static List<OrderStatus> stagesFor(bool delivery) => [
+    for (final s in OrderStatus.values)
+      if (delivery || s != OrderStatus.outForDelivery) s,
+  ];
+
+  /// Wording that fits how the order is handled.
+  String labelFor(bool delivery) {
+    if (delivery) return label;
+    return switch (this) {
+      OrderStatus.placed => 'Awaiting drop-off',
+      OrderStatus.pickedUp => 'Received at shop',
+      OrderStatus.ready => 'Ready for pick-up',
+      _ => label,
+    };
+  }
 }
 
 double round2(double v) => (v * 100).roundToDouble() / 100;
@@ -136,6 +173,10 @@ class Branch {
     required this.address,
     required this.hours,
     this.active = true,
+    this.offersDelivery = true,
+    this.offersHandwash = false,
+    this.lat,
+    this.lng,
   });
 
   final String id;
@@ -144,6 +185,18 @@ class Branch {
   final String address;
   String hours;
   bool active;
+
+  /// Rider pick-up and delivery. When false, customers drop off and collect.
+  bool offersDelivery;
+
+  /// Hand wash services are only offered at branches that turn this on.
+  bool offersHandwash;
+
+  /// Map position of the shop (optional).
+  double? lat;
+  double? lng;
+
+  bool get hasLocation => lat != null && lng != null;
 }
 
 class Service {
@@ -156,6 +209,7 @@ class Service {
     required this.unit,
     this.available = true,
     this.imageUrl,
+    this.branchId = 'all',
   });
 
   final String id;
@@ -166,6 +220,11 @@ class Service {
   final PriceUnit unit;
   bool available;
   String? imageUrl;
+
+  /// 'all' for a service every branch can offer, or the id of one branch.
+  final String branchId;
+
+  bool get isHandwash => category == 'Hand wash';
 }
 
 class DetergentItem {
@@ -269,6 +328,7 @@ class Order {
     required this.createdAt,
     this.note = '',
     this.paid = false,
+    this.delivery = true,
   }) : history = [StatusEntry(OrderStatus.placed, createdAt)];
 
   final String id;
@@ -287,10 +347,25 @@ class Order {
   final bool paid;
   final List<StatusEntry> history;
 
+  /// True when a rider collects and returns the laundry; false when the
+  /// customer drops off and collects it at the shop.
+  final bool delivery;
+
   OrderStatus status = OrderStatus.placed;
   bool accepted = false;
   int? rating;
   String? feedback;
+
+  /// Last position shared by the rider (optional).
+  double? riderLat;
+  double? riderLng;
+  DateTime? riderUpdatedAt;
+
+  bool get hasRiderLocation => riderLat != null && riderLng != null;
+
+  OrderStatus? get nextStatus => status.nextFor(delivery);
+  String get statusLabel => status.labelFor(delivery);
+  List<OrderStatus> get stages => OrderStatus.stagesFor(delivery);
 
   double get subtotal => round2(lines.fold(0.0, (s, l) => s + l.amount));
   double get total => round2(subtotal + deliveryFee);

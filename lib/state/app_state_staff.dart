@@ -54,8 +54,22 @@ mixin _AppStateStaff on _AppStateBase {
     required String phone,
     required String password,
     required String branchId,
+    Role role = Role.employee,
   }) async {
-    if (!isOwner) return 'Only the owner can register employees.';
+    if (!isOwner && !isManager) {
+      return 'Only the owner or a branch manager can register staff.';
+    }
+    if (role != Role.employee && role != Role.manager) {
+      return 'Staff accounts can only be employees or managers.';
+    }
+    if (isManager) {
+      if (role != Role.employee) {
+        return 'Only the owner can create manager accounts.';
+      }
+      if (branchId != _current?.branchId) {
+        return 'You can only add staff to your own branch.';
+      }
+    }
     final cleanName = name.trim();
     final e = email.trim().toLowerCase();
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -75,6 +89,7 @@ mixin _AppStateStaff on _AppStateBase {
         phone: phone.trim(),
         password: password,
         branchId: branchId,
+        role: role,
       );
     }
 
@@ -87,7 +102,7 @@ mixin _AppStateStaff on _AppStateBase {
       email: e,
       phone: phone.trim(),
       password: password,
-      role: Role.employee,
+      role: role,
       branchId: branchId,
       active: true,
     );
@@ -97,8 +112,16 @@ mixin _AppStateStaff on _AppStateBase {
     return null;
   }
 
+  bool _canManageStaff(AppUser emp) {
+    if (isOwner) return emp.role == Role.employee || emp.role == Role.manager;
+    if (isManager) {
+      return emp.role == Role.employee && emp.branchId == _current?.branchId;
+    }
+    return false;
+  }
+
   Future<bool> toggleEmployeeActive(AppUser emp) async {
-    if (!isOwner || emp.role != Role.employee) return false;
+    if (!_canManageStaff(emp)) return false;
     final updated = emp.copyWith(active: !emp.active);
     final idx = _employees.indexWhere((e) => e.id == emp.id);
     if (idx >= 0) _employees[idx] = updated;
@@ -113,7 +136,7 @@ mixin _AppStateStaff on _AppStateBase {
   }
 
   Future<bool> assignEmployeeBranch(AppUser emp, String branchId) async {
-    if (!isOwner || emp.role != Role.employee || branchId.trim().isEmpty) {
+    if (!isOwner || !_canManageStaff(emp) || branchId.trim().isEmpty) {
       return false;
     }
     final updated = emp.copyWith(branchId: branchId);
@@ -131,7 +154,8 @@ mixin _AppStateStaff on _AppStateBase {
 
   Future<String?> clockIn({String note = ''}) async {
     final user = _current;
-    if (user == null || user.role != Role.employee) {
+    if (user == null ||
+        (user.role != Role.employee && user.role != Role.manager)) {
       return 'Only branch employees can clock in.';
     }
     if (!user.active) return 'Your staff account is deactivated.';
@@ -165,7 +189,8 @@ mixin _AppStateStaff on _AppStateBase {
   Future<String?> clockOut({String note = ''}) async {
     final shift = activeShift;
     final user = _current;
-    if (user == null || user.role != Role.employee) {
+    if (user == null ||
+        (user.role != Role.employee && user.role != Role.manager)) {
       return 'Only branch employees can clock out.';
     }
     if (shift == null) return 'You are not clocked in.';

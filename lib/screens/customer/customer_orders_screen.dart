@@ -5,6 +5,7 @@ import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/order_map_card.dart';
 
 void openOrder(BuildContext context, String orderId) {
   Navigator.of(context).push(
@@ -62,7 +63,7 @@ class OrderTile extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
-              StatusChip(order.status),
+              StatusChip(order.status, delivery: order.delivery),
             ],
           ),
         ],
@@ -91,7 +92,7 @@ class OrderTrackingScreen extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: StatusChip(order.status),
+            child: StatusChip(order.status, delivery: order.delivery),
           ),
         ],
       ),
@@ -104,6 +105,7 @@ class OrderTrackingScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           AppCard(child: StatusTimeline(order: order)),
+          OrderMapCard(order: order),
           const SectionTitle('Order details'),
           AppCard(
             child: Column(
@@ -113,7 +115,8 @@ class OrderTrackingScreen extends StatelessWidget {
                     '${l.name} (${qtyLabel(l.qty, l.unit)})',
                     money(l.amount),
                   ),
-                InfoRow('Pickup and delivery fee', money(order.deliveryFee)),
+                if (order.delivery)
+                  InfoRow('Pickup and delivery fee', money(order.deliveryFee)),
                 const Divider(),
                 InfoRow('Total', money(order.total), bold: true),
                 InfoRow(
@@ -121,10 +124,16 @@ class OrderTrackingScreen extends StatelessWidget {
                   order.paid ? '${order.payment} (paid)' : order.payment,
                 ),
                 InfoRow(
-                  'Pickup',
+                  'Handling',
+                  order.delivery
+                      ? 'Rider pick-up and delivery'
+                      : 'Drop-off and collect at the shop',
+                ),
+                InfoRow(
+                  order.delivery ? 'Pickup' : 'Drop-off',
                   '${shortDate(order.pickupDate)}, ${order.slot}',
                 ),
-                InfoRow('Address', order.address),
+                InfoRow(order.delivery ? 'Address' : 'Branch', order.address),
               ],
             ),
           ),
@@ -242,10 +251,11 @@ class MyOrdersScreen extends StatelessWidget {
   const MyOrdersScreen({super.key});
 
   Widget _list(BuildContext context, List<Order> orders, String empty) {
-    final scheme = Theme.of(context).colorScheme;
     if (orders.isEmpty) {
-      return Center(
-        child: Text(empty, style: TextStyle(color: scheme.onSurfaceVariant)),
+      return EmptyState(
+        icon: Icons.local_laundry_service_outlined,
+        title: empty,
+        message: 'When you book a service you can follow every step here.',
       );
     }
     return ListView(

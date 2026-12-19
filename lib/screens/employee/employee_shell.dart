@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
+import '../../models.dart';
 import '../../widgets.dart';
 import '../owner/owner_orders_screen.dart';
 import 'employee_attendance_screen.dart';
@@ -76,7 +77,7 @@ class _EmployeeProfileScreen extends StatelessWidget {
                 InfoRow('Email', user?.email ?? ''),
                 InfoRow('Mobile', user?.phone ?? ''),
                 InfoRow('Assigned branch', branch?.name ?? 'Unassigned'),
-                const InfoRow('Role', 'Branch Employee'),
+                InfoRow('Role', roleLabel(user?.role ?? Role.employee)),
               ],
             ),
           ),
@@ -85,7 +86,14 @@ class _EmployeeProfileScreen extends StatelessWidget {
             label: 'Log out',
             outlined: true,
             icon: Icons.logout,
-            onPressed: () {
+            onPressed: () async {
+              final ok = await confirmAction(
+                context,
+                title: 'Log out?',
+                message: 'You will need to log in again to see your orders.',
+                confirmLabel: 'Log out',
+              );
+              if (!ok || !context.mounted) return;
               Navigator.of(context).popUntil((r) => r.isFirst);
               state.logout();
             },

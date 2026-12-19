@@ -23,7 +23,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   static const _hints = {
     'E-wallet': 'Pay now using your e-wallet',
     'Credit / debit card': 'Pay now by card',
-    'Cash on delivery': 'Pay the rider when your laundry arrives',
+    'Cash on delivery': 'Pay when your laundry is delivered or collected',
   };
 
   Future<void> _confirm() async {
@@ -142,12 +142,27 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     '${l.name} (${qtyLabel(l.qty, l.unit)})',
                     money(l.amount),
                   ),
-                InfoRow('Pickup and delivery fee', money(AppState.deliveryFee)),
+                if (state.cartDelivery)
+                  InfoRow('Pickup and delivery fee', money(state.cartFee)),
                 const Divider(),
                 InfoRow('Total', money(state.cartTotal), bold: true),
                 const SizedBox(height: 6),
-                InfoRow('Pickup', '${shortDate(d.date)}, ${d.slot}'),
-                InfoRow('Address', d.address),
+                InfoRow(
+                  'Handling',
+                  state.cartDelivery
+                      ? 'Rider pick-up and delivery'
+                      : 'Drop-off and collect at the shop',
+                ),
+                InfoRow(
+                  state.cartDelivery ? 'Pickup' : 'Drop-off',
+                  '${shortDate(d.date)}, ${d.slot}',
+                ),
+                InfoRow(
+                  state.cartDelivery ? 'Address' : 'Branch',
+                  state.cartDelivery
+                      ? d.address
+                      : (state.cartBranch?.address ?? ''),
+                ),
                 const SizedBox(height: 6),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -207,7 +222,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 width: 170,
                 child: BigButton(
                   label: _busy ? 'Placing order...' : 'Confirm and pay',
-                  onPressed: _busy ? null : _confirm,
+                  busy: _busy,
+                  onPressed: _confirm,
                 ),
               ),
             ],
@@ -268,7 +284,7 @@ class ConfirmationScreen extends StatelessWidget {
                       children: [
                         InfoRow('Service', order.summary),
                         InfoRow(
-                          'Pickup',
+                          order.delivery ? 'Pickup' : 'Drop-off',
                           '${shortDate(order.pickupDate)}, ${order.slot}',
                         ),
                         InfoRow(
@@ -300,7 +316,9 @@ class ConfirmationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    "You'll get a notification once your laundry has been picked up.",
+                    order.delivery
+                        ? "You'll get a notification once your laundry has been picked up."
+                        : "You'll get a notification once the shop has received your laundry.",
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,

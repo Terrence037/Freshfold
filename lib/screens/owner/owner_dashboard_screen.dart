@@ -18,18 +18,22 @@ class OwnerDashboard extends StatefulWidget {
     this.onOpenOrders,
     this.onOpenServices,
     this.onOpenReports,
+    this.fixedBranchId,
   });
 
   final ValueChanged<String>? onOpenOrders;
   final VoidCallback? onOpenServices;
   final VoidCallback? onOpenReports;
 
+  /// Set for a branch manager: the dashboard is locked to that branch.
+  final String? fixedBranchId;
+
   @override
   State<OwnerDashboard> createState() => _OwnerDashboardState();
 }
 
 class _OwnerDashboardState extends State<OwnerDashboard> {
-  String? _branchId;
+  late String? _branchId = widget.fixedBranchId;
   int _days = 1;
 
   void _openInventory({bool lowOnly = false}) {
@@ -47,7 +51,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   void _openStaff() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => OwnerStaffScreen(initialBranchId: _branchId),
+        builder: (_) => OwnerStaffScreen(
+          initialBranchId: _branchId,
+          fixedBranchId: widget.fixedBranchId,
+        ),
       ),
     );
   }
@@ -58,7 +65,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     } else {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => OwnerOrdersScreen(filter: filter),
+          builder: (_) => OwnerOrdersScreen(
+            filter: filter,
+            branchId: widget.fixedBranchId,
+          ),
         ),
       );
     }
@@ -85,6 +95,11 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final lowDetergents = state.lowStockDetergents(branchId: _branchId);
     final staffCount = state.employeesForBranch(_branchId).where((e) => e.active).length;
     final clockedInCount = state.clockedInTodayCount(branchId: _branchId);
+    final isManager = state.isManager;
+    final branchName = _branchId == null
+        ? 'All branches'
+        : (state.branchById(_branchId!)?.name ?? 'Your branch');
+    final first = (state.currentUser?.name ?? '').split(' ').first;
 
     return Scaffold(
       appBar: AppBar(
@@ -95,15 +110,16 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
             onPressed: _openStaff,
             icon: const Icon(Icons.badge_outlined),
           ),
-          IconButton(
-            tooltip: 'Detergent inventory',
-            onPressed: () => _openInventory(),
-            icon: Badge(
-              isLabelVisible: lowDetergents.isNotEmpty,
-              label: Text('${lowDetergents.length}'),
-              child: const Icon(Icons.cleaning_services_outlined),
+          if (!isManager)
+            IconButton(
+              tooltip: 'Detergent inventory',
+              onPressed: () => _openInventory(),
+              icon: Badge(
+                isLabelVisible: lowDetergents.isNotEmpty,
+                label: Text('${lowDetergents.length}'),
+                child: const Icon(Icons.cleaning_services_outlined),
+              ),
             ),
-          ),
           const NotificationButton(),
           IconButton(
             tooltip: 'Log out',
@@ -118,11 +134,35 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          BranchSelector(
-            value: _branchId,
-            onChanged: (v) => setState(() => _branchId = v),
+          HeroHeader(
+            icon: isManager ? Icons.store : Icons.dashboard,
+            title: 'Hello, $first',
+            subtitle: isManager ? 'Managing $branchName' : 'Overview of $branchName',
+            child: Row(
+              children: [
+                Expanded(
+                  child: _HeroFigure(
+                    label: 'Income $period',
+                    value: money(stats.income),
+                  ),
+                ),
+                Expanded(
+                  child: _HeroFigure(
+                    label: 'Orders $period',
+                    value: '${stats.orderCount}',
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          if (!isManager) ...[
+            BranchSelector(
+              value: _branchId,
+              onChanged: (v) => setState(() => _branchId = v),
+            ),
+            const SizedBox(height: 12),
+          ],
           SegmentedButton<int>(
             segments: const [
               ButtonSegment(value: 1, label: Text('Today')),
@@ -177,24 +217,28 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                   } else {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const OwnerReportScreen(),
+                        builder: (_) => OwnerReportScreen(
+                          fixedBranchId: widget.fixedBranchId,
+                        ),
                       ),
                     );
                   }
                 },
               ),
-              ClickableKpiCard(
-                title: 'Detergent stock',
-                value: '${detergents.length} items',
-                subtitle: lowDetergents.isEmpty
-                    ? 'Stock healthy'
-                    : '${lowDetergents.length} low / out',
-                icon: Icons.cleaning_services_outlined,
-                accentColor:
-                    lowDetergents.isEmpty ? scheme.primary : colors.warning,
-                highlighted: lowDetergents.isNotEmpty,
-                onTap: () => _openInventory(lowOnly: lowDetergents.isNotEmpty),
-              ),
+              if (!isManager)
+                ClickableKpiCard(
+                  title: 'Detergent stock',
+                  value: '${detergents.length} items',
+                  subtitle: lowDetergents.isEmpty
+                      ? 'Stock healthy'
+                      : '${lowDetergents.length} low / out',
+                  icon: Icons.cleaning_services_outlined,
+                  accentColor:
+                      lowDetergents.isEmpty ? scheme.primary : colors.warning,
+                  highlighted: lowDetergents.isNotEmpty,
+                  onTap: () =>
+                      _openInventory(lowOnly: lowDetergents.isNotEmpty),
+                ),
               ClickableKpiCard(
                 title: 'Staff attendance',
                 value: '$clockedInCount / $staffCount',
@@ -313,6 +357,30 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HeroFigure extends StatelessWidget {
+  const _HeroFigure({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(label, style: TextStyle(color: Colors.white.withAlpha(235))),
+      ],
     );
   }
 }

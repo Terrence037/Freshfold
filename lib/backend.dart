@@ -64,7 +64,13 @@ abstract class StaffBackend {
     required String phone,
     required String password,
     required String branchId,
+    Role role = Role.employee,
   });
   Future<void> saveEmployee(AppUser employee);
   Future<void> saveAttendance(AttendanceRecord record);
+}
+
+/// Optional server interface for the rider's shared position on an order.
+abstract class RiderBackend {
+  Future<void> saveRiderLocation(Order order);
 }

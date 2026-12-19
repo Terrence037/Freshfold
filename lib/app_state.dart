@@ -44,6 +44,7 @@ abstract class _AppStateBase extends ChangeNotifier {
   String? _shopName;
 
   Branch? _cartBranch;
+  bool _cartDelivery = true;
   final Map<String, double> _cart = {};
   final Random _random = Random();
 
@@ -51,8 +52,16 @@ abstract class _AppStateBase extends ChangeNotifier {
   bool get online => _backend != null;
   bool get ownerSelfRegistration => _backend == null;
   bool get isOwner => _current?.role == Role.owner;
+  bool get isManager => _current?.role == Role.manager;
   bool get isEmployee => _current?.role == Role.employee;
-  bool get isStaff => isOwner || isEmployee;
+  bool get isStaff => isOwner || isManager || isEmployee;
+
+  /// The branch a manager or employee works at (null for the owner).
+  String? get myBranchId => _current?.branchId;
+
+  /// Owners manage every branch; a manager only manages their own.
+  bool canManageBranch(String branchId) =>
+      isOwner || (isManager && _current?.branchId == branchId);
 
   String get shopName {
     final remote = _shopName?.trim();
@@ -143,6 +152,7 @@ class AppState extends _AppStateBase
   static const String ownerAccessCode = 'SPARKLE2026';
   static const double deliveryFee = 2.0;
   static const String ownersId = 'owners';
+  static const String handWashCategory = 'Hand wash';
 
   static const List<String> timeSlots = [
     '9\u201311 AM',
@@ -175,6 +185,10 @@ class AppState extends _AppStateBase
       name: 'Main Street Branch',
       address: '12 Main Street',
       hours: '8 AM to 8 PM',
+      offersDelivery: true,
+      offersHandwash: true,
+      lat: 7.0731,
+      lng: 125.6128,
     ),
     Branch(
       id: 'b2',
@@ -182,6 +196,10 @@ class AppState extends _AppStateBase
       name: 'Park Avenue Branch',
       address: '45 Park Avenue',
       hours: '8 AM to 7 PM',
+      offersDelivery: true,
+      offersHandwash: false,
+      lat: 7.0907,
+      lng: 125.6087,
     ),
   ];
 
@@ -217,6 +235,14 @@ class AppState extends _AppStateBase
       category: 'Bedding',
       price: 9.00,
       unit: PriceUnit.item,
+    ),
+    Service(
+      id: 's5',
+      name: 'Hand wash (delicates)',
+      description: 'Washed by hand with gentle soap',
+      category: handWashCategory,
+      price: 3.50,
+      unit: PriceUnit.kg,
     ),
   ];
 }

@@ -7,20 +7,12 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:38243954981:android:db48595506753241366acc",
+        "mobilesdk_app_id": "1:38243954981:android:daa43fb8a2d19773366acc",
         "android_client_info": {
           "package_name": "com.example.freshfold"
         }
       },
       "oauth_client": [
-        {
-          "client_id": "38243954981-riochcor1kjsfar6fgtgl5ggk1boi1sd.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.freshfold",
-            "certificate_hash": "27b2de5823d2a41ede67605ae5843bc0aa4a7a99"
-          }
-        },
         {
           "client_id": "38243954981-2mid1l5k58t5i9n9pjve20p88agvremr.apps.googleusercontent.com",
           "client_type": 3

@@ -145,6 +145,61 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
     );
   }
 
+  /// Lets the customer pick rider service or shop drop-off. Branches without
+  /// delivery only offer drop-off, and say so.
+  Widget _handling(AppState state, Branch branch, ColorScheme scheme) {
+    if (!branch.offersDelivery) {
+      return AppCard(
+        color: scheme.primaryContainer,
+        child: Row(
+          children: [
+            Icon(Icons.storefront_outlined, color: scheme.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '${branch.name} does not offer delivery. Drop your laundry at ${branch.address} and collect it when it is ready.',
+                style: TextStyle(color: scheme.onPrimaryContainer),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('How should we handle your laundry?'),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment<bool>(
+                value: true,
+                icon: Icon(Icons.delivery_dining),
+                label: Text('Rider service'),
+              ),
+              ButtonSegment<bool>(
+                value: false,
+                icon: Icon(Icons.storefront_outlined),
+                label: Text('I will drop off'),
+              ),
+            ],
+            selected: {state.cartDelivery},
+            onSelectionChanged: (v) => state.setCartDelivery(v.first),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          state.cartDelivery
+              ? 'A rider collects your laundry and brings it back. A delivery fee of ${money(AppState.deliveryFee)} applies.'
+              : 'Bring your laundry to ${branch.address} and collect it when it is ready. No delivery fee.',
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
   Widget _textField(TextEditingController c, String label, {int lines = 1}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -157,6 +212,22 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
   }
 
   void _continue() {
+    // Drop-off orders need no address: the customer brings the laundry in.
+    if (!context.read<AppState>().cartDelivery) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PaymentScreen(
+            draft: PickupDraft(
+              address: '',
+              date: _date,
+              slot: _slot,
+              note: _note.text,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     if (_street.text.trim().isEmpty) {
       setState(() => _error = 'Enter your street and house number.');
       return;
@@ -197,14 +268,16 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final byRider = state.cartDelivery;
+    final branch = state.cartBranch;
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Book pickup',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            Text(
+              byRider ? 'Book pickup' : 'Book drop-off',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             Text(
               'Step 1 of 2: Pickup details',
@@ -223,6 +296,8 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
               Expanded(child: LinearProgressIndicator(value: 0, minHeight: 4)),
             ],
           ),
+          if (branch != null) _handling(state, branch, scheme),
+          if (byRider) ...[
           const SectionTitle('Pickup address'),
           if (_loading)
             const Padding(
@@ -267,9 +342,10 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
             ),
           ],
           _textField(_street, 'Street / House no.'),
-          const SectionTitle('Pickup schedule'),
+          ],
+          SectionTitle(byRider ? 'Pickup schedule' : 'Drop-off schedule'),
           BigButton(
-            label: 'Pickup date: ${shortDate(_date)}',
+            label: '${byRider ? 'Pickup' : 'Drop-off'} date: ${shortDate(_date)}',
             outlined: true,
             icon: Icons.calendar_today,
             onPressed: _pickDate,
@@ -289,14 +365,19 @@ class _PickupDetailsScreenState extends State<PickupDetailsScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          _textField(_note, 'Note to rider (optional)', lines: 2),
-          CheckboxListTile(
-            value: _sameAddress,
-            onChanged: (v) => setState(() => _sameAddress = v ?? true),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Deliver back to the same address'),
+          _textField(
+            _note,
+            byRider ? 'Note to rider (optional)' : 'Note to the shop (optional)',
+            lines: 2,
           ),
+          if (byRider)
+            CheckboxListTile(
+              value: _sameAddress,
+              onChanged: (v) => setState(() => _sameAddress = v ?? true),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Deliver back to the same address'),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),

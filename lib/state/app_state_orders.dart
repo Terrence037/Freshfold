@@ -24,15 +24,42 @@ mixin _AppStateOrders on _AppStateBase {
         .toList();
   }
 
+  /// Services a customer can book at [branchId]: the branch's own services
+  /// plus the shared ones, and hand wash only where the branch offers it.
+  List<Service> servicesForBranch(String branchId) {
+    final br = branchById(branchId);
+    return _services
+        .where(
+          (s) =>
+              (s.branchId == 'all' || s.branchId == branchId) &&
+              (!s.isHandwash || (br?.offersHandwash ?? false)),
+        )
+        .toList();
+  }
+
   Branch? get cartBranch => _cartBranch;
   bool get cartEmpty => _cart.isEmpty;
   double qtyOf(String serviceId) => _cart[serviceId] ?? 0;
 
   void startCart(Branch branch) {
-    if (_cartBranch?.id != branch.id) _cart.clear();
+    if (_cartBranch?.id != branch.id) {
+      _cart.clear();
+      _cartDelivery = true;
+    }
     _cartBranch = branch;
     notifyListeners();
   }
+
+  /// True when the cart will be picked up and delivered by a rider. It is
+  /// always false for a branch that does not offer delivery.
+  bool get cartDelivery => (_cartBranch?.offersDelivery ?? false) && _cartDelivery;
+
+  void setCartDelivery(bool value) {
+    _cartDelivery = value;
+    notifyListeners();
+  }
+
+  double get cartFee => cartDelivery ? AppState.deliveryFee : 0.0;
 
   void changeQty(Service s, double delta) {
     if (!s.available) return;
@@ -52,7 +79,7 @@ mixin _AppStateOrders on _AppStateBase {
 
   double get cartSubtotal =>
       round2(cartLines.fold(0.0, (a, l) => a + l.amount));
-  double get cartTotal => round2(cartSubtotal + AppState.deliveryFee);
+  double get cartTotal => round2(cartSubtotal + cartFee);
 
   String _newOrderId() {
     if (_backend == null) {
@@ -81,7 +108,10 @@ mixin _AppStateOrders on _AppStateBase {
     if (branch == null || _cart.isEmpty) {
       throw StateError('Your cart is empty.');
     }
-    if (address.trim().isEmpty) throw StateError('Enter a pickup address.');
+    final byRider = cartDelivery;
+    if (byRider && address.trim().isEmpty) {
+      throw StateError('Enter a pickup address.');
+    }
 
     final o = Order(
       id: _newOrderId(),
@@ -90,14 +120,15 @@ mixin _AppStateOrders on _AppStateBase {
       customerPhone: user.phone,
       branchId: branch.id,
       lines: cartLines,
-      deliveryFee: AppState.deliveryFee,
-      address: address.trim(),
+      deliveryFee: cartFee,
+      address: byRider ? address.trim() : '${branch.name} (drop-off)',
       pickupDate: date,
       slot: slot,
       payment: payment,
       createdAt: now,
       note: note.trim(),
       paid: payment != 'Cash on delivery',
+      delivery: byRider,
     );
     if (!await _remote((b) => b.createOrder(o))) {
       throw StateError(
@@ -134,9 +165,14 @@ mixin _AppStateOrders on _AppStateBase {
 
   bool _canManageOrder(Order o) {
     if (isOwner) return true;
-    if (isEmployee && _current?.branchId == o.branchId) return true;
+    if ((isEmployee || isManager) && _current?.branchId == o.branchId) {
+      return true;
+    }
     return false;
   }
+
+  /// Whether the signed-in staff member may update this order.
+  bool canManageOrder(Order o) => _canManageOrder(o);
 
   Future<bool> acceptOrder(Order o) async {
     if (!_canManageOrder(o) || o.accepted) return false;
@@ -153,12 +189,31 @@ mixin _AppStateOrders on _AppStateBase {
 
   Future<bool> setStatus(Order o, OrderStatus target) async {
     if (!_canManageOrder(o) || !o.accepted) return false;
-    if (o.status.next != target) return false;
+    if (o.status.nextFor(o.delivery) != target) return false;
     o.status = target;
     o.history.add(StatusEntry(target, now));
     notifyListeners();
     if (!await _remote((b) => b.saveOrderStatus(o))) return false;
-    await _notifyUser(o.customerId, 'Order ${o.id}', 'Status: ${target.label}');
+    await _notifyUser(
+      o.customerId,
+      'Order ${o.id}',
+      'Status: ${target.labelFor(o.delivery)}',
+    );
+    return true;
+  }
+
+  /// Shares the rider's current position on an order that is out for delivery.
+  Future<bool> updateRiderLocation(Order o, double lat, double lng) async {
+    if (!_canManageOrder(o) || !o.delivery) return false;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+    o.riderLat = lat;
+    o.riderLng = lng;
+    o.riderUpdatedAt = now;
+    notifyListeners();
+    final b = _backend;
+    if (b is RiderBackend) {
+      return _remote((_) => (b as RiderBackend).saveRiderLocation(o));
+    }
     return true;
   }
 

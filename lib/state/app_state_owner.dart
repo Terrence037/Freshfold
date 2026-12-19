@@ -95,22 +95,26 @@ mixin _AppStateOwner on _AppStateBase {
     return b.toString();
   }
 
+  /// Owners edit every service; a manager edits only their own branch's.
+  bool canEditService(Service s) =>
+      isOwner || (isManager && s.branchId == _current?.branchId);
+
   Future<bool> toggleService(Service s) async {
-    if (!isOwner) return false;
+    if (!canEditService(s)) return false;
     s.available = !s.available;
     notifyListeners();
     return _remote((b) => b.saveService(s));
   }
 
   Future<bool> setServicePrice(Service s, double price) async {
-    if (!isOwner || price <= 0) return false;
+    if (!canEditService(s) || price <= 0) return false;
     s.price = price;
     notifyListeners();
     return _remote((b) => b.saveService(s));
   }
 
   Future<bool> setServiceImage(Service s, String url) async {
-    if (!isOwner) return false;
+    if (!canEditService(s)) return false;
     s.imageUrl = url;
     notifyListeners();
     return _remote((b) => b.saveService(s));
@@ -121,17 +125,33 @@ mixin _AppStateOwner on _AppStateBase {
     required String category,
     required double price,
     required PriceUnit unit,
+    String branchId = 'all',
   }) async {
-    if (!isOwner) return 'Only the owner can add services.';
+    if (!isOwner && !isManager) {
+      return 'Only the owner or a branch manager can add services.';
+    }
     if (name.trim().isEmpty) return 'Enter a service name.';
     if (price <= 0) return 'Enter a price greater than zero.';
+    // A manager can only add services for their own branch.
+    final scope = isManager ? (_current?.branchId ?? '') : branchId;
+    if (scope.isEmpty) return 'No branch is assigned to your account.';
+    if (category == AppState.handWashCategory && scope != 'all') {
+      Branch? br;
+      for (final x in _branches) {
+        if (x.id == scope) br = x;
+      }
+      if (br != null && !br.offersHandwash) {
+        return 'Turn on hand wash for ${br.name} before adding hand wash services.';
+      }
+    }
     final s = Service(
       id: _newId('s'),
       name: name.trim(),
-      description: 'Added by the owner',
+      description: isManager ? 'Added by the branch manager' : 'Added by the owner',
       category: category,
       price: price,
       unit: unit,
+      branchId: scope,
     );
     if (!await _remote((b) => b.saveService(s))) {
       return 'The service could not be saved.';
@@ -184,8 +204,31 @@ mixin _AppStateOwner on _AppStateBase {
   }
 
   Future<bool> setBranchHours(Branch b, String hours) async {
-    if (!isOwner || hours.trim().isEmpty) return false;
+    if (!canManageBranch(b.id) || hours.trim().isEmpty) return false;
     b.hours = hours.trim();
+    notifyListeners();
+    return _remote((be) => be.saveBranch(b));
+  }
+
+  /// Turns delivery and hand wash on or off for one branch.
+  Future<bool> setBranchOptions(
+    Branch b, {
+    bool? delivery,
+    bool? handwash,
+  }) async {
+    if (!canManageBranch(b.id)) return false;
+    if (delivery != null) b.offersDelivery = delivery;
+    if (handwash != null) b.offersHandwash = handwash;
+    notifyListeners();
+    return _remote((be) => be.saveBranch(b));
+  }
+
+  /// Sets the shop's position on the map.
+  Future<bool> setBranchLocation(Branch b, double lat, double lng) async {
+    if (!canManageBranch(b.id)) return false;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+    b.lat = lat;
+    b.lng = lng;
     notifyListeners();
     return _remote((be) => be.saveBranch(b));
   }

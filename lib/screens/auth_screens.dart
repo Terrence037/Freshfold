@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../models.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class SplashScreen extends StatelessWidget {
@@ -10,37 +11,52 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.appColors;
     final shop = context.watch<AppState>().configuredShopName;
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                shape: BoxShape.circle,
+      body: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(gradient: colors.heroGradient),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: Colors.white.withAlpha(45),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.local_laundry_service,
+                  size: 64,
+                  color: Colors.white,
+                ),
               ),
-              child: Icon(
-                Icons.local_laundry_service,
-                size: 64,
-                color: scheme.primary,
+              const SizedBox(height: 16),
+              const Text(
+                'FreshFold',
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'FreshFold',
-              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              shop ?? 'Laundry Pickup & Delivery',
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 28),
-            const CircularProgressIndicator(),
-          ],
+              Text(
+                shop ?? 'Laundry Pickup & Delivery',
+                style: TextStyle(color: Colors.white.withAlpha(230)),
+              ),
+              const SizedBox(height: 28),
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -105,82 +121,93 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.local_laundry_service,
-                    size: 64,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'FreshFold',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    shop ?? 'Laundry Pickup & Delivery',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 28),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _password,
-                    obscureText: _hide,
-                    onSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      suffixIcon: IconButton(
-                        tooltip: _hide ? 'Show password' : 'Hide password',
-                        icon: Icon(
-                          _hide ? Icons.visibility_off : Icons.visibility,
-                        ),
-                        onPressed: () => setState(() => _hide = !_hide),
+              child: AutofillGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HeroHeader(
+                      icon: Icons.local_laundry_service,
+                      title: 'FreshFold',
+                      subtitle: shop ?? 'Laundry Pickup & Delivery',
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Welcome back',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                  ),
-                  if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(top: 4, bottom: 18),
                       child: Text(
-                        _error!,
-                        style: TextStyle(color: scheme.error),
+                        'Log in to book a service or manage your branch.',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ),
-                  const SizedBox(height: 18),
-                  BigButton(
-                    label: _busy ? 'Logging in...' : 'Log in',
-                    onPressed: _busy ? null : _submit,
-                  ),
-                  const SizedBox(height: 10),
-                  BigButton(
-                    label: 'Continue with Google',
-                    outlined: true,
-                    icon: Icons.account_circle_outlined,
-                    onPressed: _busy ? null : _googleSignIn,
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const RegisterScreen(),
-                            ),
+                    TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _password,
+                      obscureText: _hide,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.password],
+                      onSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          tooltip: _hide ? 'Show password' : 'Hide password',
+                          icon: Icon(
+                            _hide ? Icons.visibility_off : Icons.visibility,
                           ),
-                    child: const Text("Don't have an account? Register"),
-                  ),
-                ],
+                          onPressed: () => setState(() => _hide = !_hide),
+                        ),
+                      ),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: ErrorBanner(_error!),
+                      ),
+                    const SizedBox(height: 18),
+                    BigButton(
+                      label: _busy ? 'Logging in...' : 'Log in',
+                      busy: _busy,
+                      onPressed: _submit,
+                    ),
+                    const SizedBox(height: 10),
+                    BigButton(
+                      label: 'Continue with Google',
+                      outlined: true,
+                      icon: Icons.account_circle_outlined,
+                      onPressed: _busy ? null : _googleSignIn,
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RegisterScreen(),
+                              ),
+                            ),
+                      child: const Text("Don't have an account? Register"),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -265,6 +292,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     String label, {
     bool obscure = false,
     TextInputType? type,
+    String? helper,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -272,7 +300,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         controller: c,
         obscureText: obscure,
         keyboardType: type,
-        decoration: InputDecoration(labelText: label),
+        textInputAction: TextInputAction.next,
+        decoration: InputDecoration(labelText: label, helperText: helper),
       ),
     );
   }
@@ -315,7 +344,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   _field(_name, 'Full name'),
                   _field(_email, 'Email', type: TextInputType.emailAddress),
                   _field(_phone, 'Mobile number', type: TextInputType.phone),
-                  _field(_password, 'Password', obscure: true),
+                  _field(
+                    _password,
+                    'Password',
+                    obscure: true,
+                    helper: 'At least 6 characters',
+                  ),
                   _field(_confirm, 'Confirm password', obscure: true),
                   CheckboxListTile(
                     value: _agree,
@@ -329,14 +363,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(color: scheme.error),
-                      ),
+                      child: ErrorBanner(_error!),
                     ),
                   BigButton(
                     label: _busy ? 'Creating account...' : 'Create account',
-                    onPressed: _busy ? null : _submit,
+                    busy: _busy,
+                    onPressed: _submit,
                   ),
                 ],
               ),

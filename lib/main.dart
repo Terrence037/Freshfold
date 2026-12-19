@@ -10,6 +10,7 @@ import 'firebase_options.dart';
 import 'screens/auth_screens.dart';
 import 'screens/customer_screens.dart';
 import 'screens/employee/employee_shell.dart';
+import 'screens/manager/manager_shell.dart';
 import 'screens/owner_screens.dart';
 import 'theme.dart';
 
@@ -39,6 +40,8 @@ class FreshFoldApp extends StatelessWidget {
       title: 'FreshFold',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      darkTheme: buildDarkTheme(),
+      themeMode: ThemeMode.system,
       home: const Root(),
     );
   }
@@ -70,6 +73,7 @@ class _RootState extends State<Root> {
     if (!_ready || !state.ready) return const SplashScreen();
     if (!state.isLoggedIn) return const LoginScreen();
     if (state.isOwner) return const OwnerShell();
+    if (state.isManager) return const ManagerShell();
     if (state.isEmployee) return const EmployeeShell();
     return const CustomerShell();
   }

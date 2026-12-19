@@ -64,7 +64,10 @@ mixin _AppStateAuth on _AppStateBase {
           onError: onErr,
         ),
     ]);
-    if (b is StaffBackend && (user.role == Role.owner || user.role == Role.employee)) {
+    if (b is StaffBackend &&
+        (user.role == Role.owner ||
+            user.role == Role.manager ||
+            user.role == Role.employee)) {
       final staff = b as StaffBackend;
       _dataSubs.add(
         staff.watchAttendance(user).listen(
@@ -72,7 +75,7 @@ mixin _AppStateAuth on _AppStateBase {
           onError: onErr,
         ),
       );
-      if (user.role == Role.owner) {
+      if (user.role == Role.owner || user.role == Role.manager) {
         _dataSubs.add(
           staff.watchEmployees().listen(
             (v) => _replace(_employees, v),
@@ -106,6 +109,7 @@ mixin _AppStateAuth on _AppStateBase {
     _current = null;
     _cart.clear();
     _cartBranch = null;
+    _cartDelivery = true;
   }
 
   @override

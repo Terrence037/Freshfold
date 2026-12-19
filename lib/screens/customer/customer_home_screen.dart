@@ -1,10 +1,11 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/fresh_map.dart';
 import 'customer_orders_screen.dart';
 import 'shop_catalog_screens.dart';
 
@@ -19,67 +20,46 @@ class CustomerHome extends StatelessWidget {
     final first = (state.currentUser?.name ?? '').split(' ').first;
     final active = state.myOrders.where((o) => o.isActive).toList();
     final recent = state.myOrders.where((o) => !o.isActive).take(3).toList();
+    final located = [
+      for (final b in state.branches)
+        if (b.active && b.hasLocation) b,
+    ];
 
     return Scaffold(
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Hello, $first',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        'Ready for fresh laundry?',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+            HeroHeader(
+              icon: Icons.local_laundry_service,
+              title: 'Hello, $first',
+              subtitle: 'Ready for fresh laundry?',
+              trailing: const OnHero(child: NotificationButton()),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: scheme.primary,
+                  minimumSize: const Size.fromHeight(52),
                 ),
-                const NotificationButton(),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Material(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => openShopSearch(context),
-                child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: scheme.outline),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Select a branch to book pickup',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
+                onPressed: () => openShopSearch(context),
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Book a laundry service'),
               ),
             ),
-            const SizedBox(height: 14),
+            const SectionTitle('Your orders'),
             if (active.isEmpty)
-              const AppCard(
-                child: Text(
-                  'No active order. Select a branch to book your first pickup.',
+              AppCard(
+                color: scheme.surface,
+                child: Row(
+                  children: [
+                    Icon(Icons.inbox_outlined, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'No active order. Select a branch to book your first pickup or drop-off.',
+                      ),
+                    ),
+                  ],
                 ),
               )
             else
@@ -90,7 +70,7 @@ class CustomerHome extends StatelessWidget {
                 Expanded(
                   child: _ActionTile(
                     icon: Icons.local_laundry_service_outlined,
-                    label: 'Book pickup',
+                    label: 'Book a service',
                     onTap: () => openShopSearch(context),
                   ),
                 ),
@@ -116,6 +96,17 @@ class CustomerHome extends StatelessWidget {
                 ),
               ],
             ),
+            if (located.isNotEmpty) ...[
+              const SectionTitle('Our branches'),
+              FreshMap(
+                height: 190,
+                semanticLabel: 'Map of our branches',
+                pins: [
+                  for (final b in located)
+                    MapPin(lat: b.lat!, lng: b.lng!, label: b.name),
+                ],
+              ),
+            ],
             SectionTitle(
               'Recent orders',
               trailing: TextButton(
@@ -125,7 +116,7 @@ class CustomerHome extends StatelessWidget {
             ),
             if (recent.isEmpty)
               Text(
-                'No completed orders yet.',
+                'Finished orders will appear here.',
                 style: TextStyle(color: scheme.onSurfaceVariant),
               )
             else
@@ -145,6 +136,9 @@ class _ActiveOrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
+    final stages = order.stages;
+    final reached = stages.indexOf(order.status) + 1;
+    final step = reached < 1 ? 1 : reached;
     return AppCard(
       onTap: () => openOrder(context, order.id),
       color: colors.mintSurface,
@@ -154,7 +148,7 @@ class _ActiveOrderCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                'Active order',
+                order.delivery ? 'Active order \u00b7 rider service' : 'Active order \u00b7 drop-off',
                 style: TextStyle(
                   fontSize: 12,
                   color: scheme.onSurfaceVariant,
@@ -163,11 +157,11 @@ class _ActiveOrderCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                'Step ${order.status.index + 1} of ${OrderStatus.values.length}',
+                'Step $step of ${stages.length}',
                 style: TextStyle(
                   fontSize: 12,
                   color: scheme.primary,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
@@ -191,21 +185,21 @@ class _ActiveOrderCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
-              value: (order.status.index + 1) / OrderStatus.values.length,
+              value: step / stages.length,
               minHeight: 8,
             ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              StatusChip(order.status),
+              StatusChip(order.status, delivery: order.delivery),
               const Spacer(),
               Text(
                 'Track order',
                 style: TextStyle(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: scheme.primary,
                 ),
               ),
@@ -231,31 +225,36 @@ class _ActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(12),
+    return Semantics(
+      button: true,
+      label: label,
+      child: AppCard(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, size: 24, color: scheme.onPrimaryContainer),
             ),
-            child: Icon(icon, size: 24, color: scheme.primary),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// Prices differ by branch, so the list is grouped by branch.
 class PriceListScreen extends StatelessWidget {
   const PriceListScreen({super.key});
 
@@ -263,44 +262,81 @@ class PriceListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final branches = state.branches.where((b) => b.active).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Price list')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(state.shopName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          for (final s in state.services)
-            AppCard(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          s.available ? s.description : 'Currently unavailable',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 13,
+      body: branches.isEmpty
+          ? const EmptyState(
+              icon: Icons.sell_outlined,
+              title: 'No prices to show yet',
+              message: 'Prices appear here once a branch is open.',
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  state.shopName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                for (final b in branches) ...[
+                  SectionTitle(b.name),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      InfoBadge(
+                        b.offersDelivery ? 'Delivery' : 'Drop-off only',
+                        icon: b.offersDelivery
+                            ? Icons.delivery_dining
+                            : Icons.storefront_outlined,
+                      ),
+                      InfoBadge(
+                        b.offersHandwash ? 'Hand wash' : 'No hand wash',
+                        icon: Icons.back_hand_outlined,
+                        on: b.offersHandwash,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (final s in state.servicesForBranch(b.id))
+                    AppCard(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  s.available
+                                      ? s.description
+                                      : 'Currently unavailable',
+                                  style: TextStyle(
+                                    color: scheme.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          Text(
+                            '${money(s.price)} per ${unitText(s.unit)}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${money(s.price)} per ${unitText(s.unit)}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
                 ],
-              ),
+              ],
             ),
-        ],
-      ),
     );
   }
 }

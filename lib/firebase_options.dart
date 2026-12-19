@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBcQmKeORxfOfsq2v_KXLyunoRMaVniOys',
-    appId: '1:38243954981:android:db48595506753241366acc',
+    appId: '1:38243954981:android:daa43fb8a2d19773366acc',
     messagingSenderId: '38243954981',
     projectId: 'freshfold-e4b34',
     storageBucket: 'freshfold-e4b34.firebasestorage.app',

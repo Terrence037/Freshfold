@@ -6,8 +6,8 @@ const bool useFirebase = true;
 ///
 /// 1. Cloud name: shown on your Cloudinary dashboard.
 /// 2. Upload preset: Settings > Upload > Upload presets, signing mode "Unsigned".
-const String cloudinaryCloudName = 'YOUR_CLOUD_NAME';
-const String cloudinaryUploadPreset = 'YOUR_UPLOAD_PRESET';
+const String cloudinaryCloudName = 'rvehzgfx';
+const String cloudinaryUploadPreset = 'FreshFold';
 
 bool get cloudinaryConfigured =>
     cloudinaryCloudName != 'YOUR_CLOUD_NAME' &&
